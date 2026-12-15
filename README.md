@@ -1,7 +1,7 @@
 # myHQ Wingo
 
 A stand-alone number-placing game for office events. No sign-up: players type their name and the room code.
-(This app used to be Housie. That version is saved under the git tag `housie-final`.)
+(This app used to be Housie. That version is saved on the `housie` branch.)
 
 ## How Wingo works
 

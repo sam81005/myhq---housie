@@ -52,3 +52,18 @@ npm install
 npm test                 # server tests (tickets, claims, removal, 90 calls, new game)
 npm run build && npm start   # http://localhost:8787 with an in-memory store
 ```
+
+## Security and bots (red-team pass, 15 Dec 2026)
+
+`npm test` runs `scripts/redteam.mjs`: 27 attacks a troll or bot would try. What protects the game:
+
+- **Vercel's bot check** sits in front of the site and turns away automated browsers.
+- **Join bot traps:** a hidden form field people never see, a minimum fill time, no links/HTML/reserved names ("Host", "Admin"), and only this site's own pages can post.
+- **Lock room** (admin top bar): once everyone's in, no new player can join. Players already in can still reload.
+- **Remove** blocks that name and that phone from coming back. **Add back** undoes it.
+- **Claims are checked by the server:** an incomplete claim is rejected at once (the player sees why, the host gets a small note, no pop-up), and each player gets one claim per prize, so claim spam is impossible.
+- **Host PIN:** 10 wrong guesses from one network lock it out for 15 minutes. The admin page uses a long secret key, not the PIN, so a lockout never kicks out a host who's already in. **Set your own `HOST_PIN`** in Vercel → Settings → Environment Variables, then redeploy, because the default is written in this README.
+- **Rate limits** on joins and requests per network, sized for a whole office on one wifi.
+- **Nothing secret in the public view:** no player keys, admin key, tickets or upcoming numbers.
+- **Security headers:** strict Content-Security-Policy, no framing, no sniffing, HTTPS only.
+- `?selftest=1&pin=…` plays a full game against the live database (needs the host PIN, at most once every 2 minutes).

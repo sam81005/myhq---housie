@@ -168,7 +168,7 @@ export default function Player({ code }) {
       setAskClaim(null)
       setSent((x) => new Set([...x, `${room.round}:${prize}`]))
       if (res.ok) setPopup({ kind: 'claimSent', prize })
-      else { setPopup({ kind: 'claimRefused', prize, message: res.message }); setShake(prize); setTimeout(() => setShake(null), 600) }
+      else { setPopup({ kind: 'claimRefused', prize, reason: res.reason, message: res.message }); setShake(prize); setTimeout(() => setShake(null), 600); if (res.reason === 'incomplete') { ding('bad'); buzz(200) } }
       refresh()
     } catch (e) {
       setAskClaim(null)
@@ -329,8 +329,8 @@ function PlayerPopup({ popup, room, myWins, onClose, onClaim, claiming }) {
     case 'claimRefused':
       return (
         <Modal onClose={onClose} testid="popup-claim-refused">
-          <div className="icon">✋</div>
-          <h2>Claim not sent</h2>
+          <div className="icon">{popup.reason === 'incomplete' ? '❌' : '✋'}</div>
+          <h2>{popup.reason === 'incomplete' ? `${info.name} isn’t complete` : 'Claim not sent'}</h2>
           <p className="muted center">{popup.message}</p>
           <button className="btn primary block" onClick={onClose}>OK</button>
         </Modal>

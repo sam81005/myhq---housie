@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { cleanCode } from '../../lib/game.js'
 import { load, navigate, playerKey, post, save } from '../api.js'
 import { Logo } from '../ui.jsx'
@@ -8,6 +8,8 @@ export default function Join({ initialCode }) {
   const [name, setName] = useState(() => { try { return localStorage.getItem('housie-name') || '' } catch { return '' } })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const shownAt = useRef(Date.now())
+  const [hp, setHp] = useState('')
 
   const join = async (e) => {
     e.preventDefault()
@@ -18,7 +20,7 @@ export default function Join({ initialCode }) {
     setError('')
     try {
       const old = load(playerKey(c))
-      const res = await post({ action: 'join', code: c, name, pid: old?.pid, token: old?.token })
+      const res = await post({ action: 'join', code: c, name, pid: old?.pid, token: old?.token, hp, ms: Date.now() - shownAt.current })
       save(playerKey(c), { pid: res.pid, token: res.token, name: res.name, fresh: !res.rejoined })
       try { localStorage.setItem('housie-name', res.name) } catch { /* private mode */ }
       navigate(`/play/${c}`)
@@ -43,6 +45,8 @@ export default function Join({ initialCode }) {
         <label className="field">Room code
           <input className="input code" value={code} onChange={(e) => setCode(cleanCode(e.target.value))} maxLength={6} placeholder="ABCD" autoCapitalize="characters" data-testid="join-code" />
         </label>
+        {/* Bot trap: hidden from people, bots fill every field. */}
+        <input type="text" name="website" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }} />
         {error && <div className="error" role="alert" data-testid="join-error">{error}</div>}
         <button className="btn primary big block" disabled={busy} data-testid="join-btn">{busy ? 'Joining…' : 'Join game'}</button>
       </form>

@@ -97,6 +97,13 @@ function AdminRoom({ code, adminKey, onBadKey }) {
     ding('call')
     toast(`${fresh[0].name} claims ${PRIZE_INFO[fresh[0].prize].name}!`, 'warn', '🔔')
   })
+  // Wrong claims are rejected by the server straight away; just tell the host.
+  const autoRejected = useMemo(() => (room?.claims ?? []).filter((c) => c.status === 'rejected' && c.valid === false), [room?.claims])
+  useChange(autoRejected.map((c) => c.id).join(','), (now, old) => {
+    if (old === undefined) return
+    const had = new Set((old || '').split(','))
+    for (const c of autoRejected) if (!had.has(c.id)) toast(`${c.name}'s ${PRIZE_INFO[c.prize].name} claim wasn't complete (rejected automatically)`, 'bad', '❌', 3000)
+  })
   // Open the review pop-up for the oldest waiting claim when nothing else is open.
   const nextPrize = pending.find((c) => !dismissed.has(c.id))?.prize
   useEffect(() => {
@@ -124,6 +131,9 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         <span className="pill">Game {room.round}</span>
         <span className={`pill ${room.status === 'playing' ? 'good' : room.status === 'ended' ? 'bad' : 'warn'}`} data-testid="admin-status">{room.status === 'lobby' ? 'Waiting to start' : room.status === 'playing' ? 'Playing' : 'Ended'}</span>
         <span className="grow" />
+        <button className={`btn sm ${room.locked ? 'accent' : ''}`} onClick={() => act({ action: 'lock', locked: !room.locked }, room.locked ? 'Room unlocked: new players can join' : 'Room locked: no new players can join')} disabled={busy} data-testid="lock-room" title="Stop new players (and bots) joining once everyone is in">
+          {room.locked ? '🔒 Locked · Unlock' : '🔓 Lock room'}
+        </button>
         <CopyButton label="Copy player link" url={playerLink(room.code)} testid="player-link" />
         <a className="btn sm" href={screenLink(room.code)} target="_blank" rel="noreferrer" data-testid="screen-link">🖥️ Open presenter screen</a>
         <span className="muted small">Room</span>
@@ -201,7 +211,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
                     <span className="grow"><b>{c.name}</b> · {PRIZE_INFO[c.prize].name}<span className="tiny muted"> · #{c.n}</span></span>
                     {c.status === 'pending'
                       ? <button className="btn sm accent" onClick={() => { setDismissed((d) => { const n = new Set(d); n.delete(c.id); return n }); setReview(c.prize) }}>Check</button>
-                      : <span className={`pill ${c.status === 'confirmed' ? 'good' : c.status === 'rejected' ? 'bad' : ''}`}>{c.status === 'confirmed' ? 'Winner' : c.status === 'rejected' ? 'Rejected' : 'Too late'}</span>}
+                      : <span className={`pill ${c.status === 'confirmed' ? 'good' : c.status === 'rejected' ? 'bad' : ''}`}>{c.status === 'confirmed' ? 'Winner' : c.status === 'rejected' ? (c.valid === false ? 'Not complete' : 'Rejected') : 'Too late'}</span>}
                   </li>
                 ))}
               </ul>

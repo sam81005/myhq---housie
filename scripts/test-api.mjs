@@ -8,7 +8,7 @@ for (let i = 0; i < 5000; i++) assert.ok(validTicket(makeTicket()), 'ticket rule
 console.log('✓ 5000 tickets follow the rules')
 
 resetMemoryStore()
-const post = async (b) => { const r = await handle({ method: 'POST', body: b }); return r }
+const post = async (b) => handle({ method: 'POST', body: { ms: 5000, ...b } })
 const get = async (q) => (await handle({ method: 'GET', query: q }))
 
 let r = await post({ action: 'create', pin: 'nope' })
@@ -61,10 +61,10 @@ const called = () => new Set(calls)
 async function callOne() { const x = await post({ action: 'call', code, key }); assert.equal(x.status, 200, JSON.stringify(x.body)); calls.push(x.body.num) }
 await callOne()
 r = await post({ action: 'claim', code, pid: ps[1].pid, token: ps[1].token, prize: 'full' })
-assert.equal(r.body.ok, true)
+assert.equal(r.body.ok, false)
+assert.equal(r.body.reason, 'incomplete')
 let adm = (await get({ code, key })).body
-assert.equal(adm.claims.find((c) => c.pid === ps[1].pid).valid, false)
-r = await post({ action: 'decide', code, key, prize: 'full', reject: [r.body.claim.id] })
+assert.equal(adm.claims.find((c) => c.pid === ps[1].pid).status, 'rejected')
 r = await post({ action: 'claim', code, pid: ps[1].pid, token: ps[1].token, prize: 'full' })
 assert.equal(r.body.ok, false, 'rejected claim cannot be retried')
 console.log('✓ bogus claim rejected and locked')

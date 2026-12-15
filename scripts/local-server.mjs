@@ -16,7 +16,7 @@ createServer(async (req, res) => {
     for await (const chunk of req) raw += chunk
     let body = {}
     try { body = raw ? JSON.parse(raw) : {} } catch {}
-    const out = await handle({ method: req.method, query: Object.fromEntries(url.searchParams), body })
+    const out = await handle({ method: req.method, query: Object.fromEntries(url.searchParams), body, ip: req.socket.remoteAddress, origin: req.headers.origin || '', host: req.headers.host || '' })
     res.writeHead(out.status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
     return res.end(JSON.stringify(out.body))
   }

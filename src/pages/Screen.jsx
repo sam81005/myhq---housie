@@ -62,7 +62,7 @@ export default function Screen({ code }) {
             <span style={{ fontSize: 'clamp(1rem, 1.6vw, 2rem)', fontWeight: 700 }}>{shortLink}</span>
           </div>
         </div>
-        <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in</div>
+        <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in{room.locked ? ' · 🔒 room locked' : ''}</div>
         <div className="lobby-names">{live.slice(-40).map((p) => <span key={p.id}>{p.name}</span>)}</div>
         <div style={{ position: 'fixed', bottom: 16, right: 16 }}>{voiceBtn}</div>
       </div>

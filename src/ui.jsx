@@ -35,11 +35,11 @@ export function Ticket({ ticket, called, marks, onTap, targets, small }) {
   )
 }
 
-export function Board({ calls, testid }) {
+export function Board({ calls, testid, fill }) {
   const called = useMemo(() => new Set(calls), [calls])
   const last = calls[calls.length - 1]
   return (
-    <div className="board" data-testid={testid}>
+    <div className={`board ${fill ? 'fill' : ''}`} data-testid={testid}>
       {Array.from({ length: 90 }, (_, i) => i + 1).map((n) => (
         <span key={n} className={called.has(n) ? (n === last ? 'last' : 'on') : ''}>{n}</span>
       ))}
@@ -124,6 +124,15 @@ export function CopyLink({ label, url, testid }) {
         <a className="btn sm ghost" href={url} target="_blank" rel="noreferrer">Open</a>
       </div>
     </div>
+  )
+}
+
+export function CopyButton({ label, url, testid }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button className="btn sm" data-testid={testid} title={url} onClick={async () => { try { await navigator.clipboard.writeText(url) } catch { /* old browser */ } setDone(true); setTimeout(() => setDone(false), 1500) }}>
+      {done ? 'Copied ✓' : `🔗 ${label}`}
+    </button>
   )
 }
 

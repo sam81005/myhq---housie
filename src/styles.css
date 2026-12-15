@@ -203,3 +203,34 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 80; overflow: hidden; }
 .confetti i { position: absolute; top: -20px; width: 10px; height: 16px; border-radius: 2px; animation: confetti-fall linear forwards; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+/* ---------- one screen, no scrolling ---------- */
+.page.fit { height: 100dvh; overflow: hidden; padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+.page.fit > * { flex: none; }
+.prizes.three { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.prizes.three .prize-btn { padding: 9px 4px; font-size: 0.88rem; min-width: 0; }
+.prize-btn .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+@media (max-height: 640px) {
+  .page.fit .ticket .num { font-size: 1rem; }
+  .page.fit .ticket .grid { gap: 3px; }
+  .page.fit .ticket .num, .page.fit .ticket .blank { aspect-ratio: 1; }
+}
+.board.fill { flex: 1; min-height: 0; width: 100%; grid-template-rows: repeat(9, 1fr); }
+.board.fill span { aspect-ratio: auto; min-height: 0; }
+.admin-fit { height: 100dvh; display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; overflow: hidden; }
+.admin-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: none; }
+.admin-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; }
+.admin-main, .admin-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.fillcard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.inner-scroll { flex: 1; min-height: 0; overflow: auto; }
+.list.compact li { padding: 5px 8px; }
+.lastcall .ball { flex: none; }
+@media (max-width: 900px) {
+  .admin-fit { height: auto; overflow: visible; }
+  .admin-body { grid-template-columns: 1fr; }
+  .board.fill { grid-template-rows: none; }
+  .board.fill span { aspect-ratio: 1; }
+  .fillcard { min-height: 260px; }
+}
+.screen .main > .col { min-height: 0; }
+.screen .prizebar { flex: none; }

@@ -114,6 +114,26 @@ export default function Player({ code }) {
   })
   useEffect(() => { if (!callPop) return; const t = setTimeout(() => setCallPop(null), 2400); return () => clearTimeout(t) }, [callPop])
 
+  // "You've got it, claim now!" pop-up the moment a prize is complete on this ticket.
+  const notified = useRef(new Set())
+  const [sent, setSent] = useState(() => new Set()) // prizes this phone already claimed (the room view can lag a second)
+  const readyKey = (!room || !me?.ticket || me.removed || me.round !== room.round || room.status !== 'playing') ? ''
+    : (room.prizes ?? []).filter((p) => !room.winners?.[p] && !myClaims.some((c) => c.prize === p) && !sent.has(`${room.round}:${p}`) && hasPrize(me.ticket, called, p)).join(',')
+  useEffect(() => {
+    if (!readyKey) return
+    const fresh = readyKey.split(',').filter((p) => !notified.current.has(`${room.round}:${p}`))
+    if (!fresh.length) return
+    fresh.forEach((p) => notified.current.add(`${room.round}:${p}`))
+    setPopup((cur) => (!cur || cur.kind === 'ready' ? { kind: 'ready', prizes: readyKey.split(',') } : cur))
+    ding('win')
+    buzz([120, 60, 120, 60, 250])
+  }, [readyKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep an open "claim now" pop-up in step with the room (someone else may win the prize first).
+  useEffect(() => {
+    setPopup((cur) => (cur?.kind !== 'ready' ? cur : readyKey ? (cur.prizes.join(',') === readyKey ? cur : { kind: 'ready', prizes: readyKey.split(',') }) : null))
+  }, [readyKey])
+  const closePopup = () => setPopup((cur) => (cur?.kind !== 'ready' && readyKey ? { kind: 'ready', prizes: readyKey.split(',') } : null))
+
   if (!session) return null
   if (meError) {
     return (
@@ -146,6 +166,7 @@ export default function Player({ code }) {
     try {
       const res = await post({ action: 'claim', code, pid: session.pid, token: session.token, prize })
       setAskClaim(null)
+      setSent((x) => new Set([...x, `${room.round}:${prize}`]))
       if (res.ok) setPopup({ kind: 'claimSent', prize })
       else { setPopup({ kind: 'claimRefused', prize, message: res.message }); setShake(prize); setTimeout(() => setShake(null), 600) }
       refresh()
@@ -162,7 +183,7 @@ export default function Player({ code }) {
   const players = room.players.filter((p) => !p.removed).length
 
   return (
-    <div className="page" style={{ gap: 12 }}>
+    <div className="page fit">
       {toasts}
       {offline && <div className="banner" data-testid="offline">Reconnecting… check your internet.</div>}
       <div className="row between">
@@ -173,16 +194,16 @@ export default function Player({ code }) {
         <span className="pill">👥 {players}</span>
       </div>
 
-      <div className="card row" style={{ padding: 12, minHeight: 104 }}>
+      <div className="card row" style={{ padding: 10, minHeight: 86, flex: 'none' }}>
         {room.lastCall ? (
           <>
-            <Ball key={room.lastCall.n} n={room.lastCall.num} size={78} className="roll-in" />
+            <Ball key={room.lastCall.n} n={room.lastCall.num} size={66} className="roll-in" />
             <div className="grow">
               <div className="tiny muted" style={{ fontWeight: 800, textTransform: 'uppercase' }}>Call #{room.lastCall.n}</div>
-              <div style={{ fontSize: '2rem', fontWeight: 900, lineHeight: 1 }} data-testid="last-call">{room.lastCall.num}</div>
+              <div style={{ fontSize: '1.7rem', fontWeight: 900, lineHeight: 1 }} data-testid="last-call">{room.lastCall.num}</div>
               <div className="small muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sayNumber(room.lastCall.num)}</div>
               <div className="row" style={{ gap: 4, marginTop: 4 }} aria-label="Previous calls">
-                {calls.slice(-6, -1).reverse().map((n) => <Ball key={n} n={n} size={26} />)}
+                {calls.slice(-6, -1).reverse().map((n) => <Ball key={n} n={n} size={22} />)}
               </div>
             </div>
           </>
@@ -200,7 +221,7 @@ export default function Player({ code }) {
         Mark called numbers for me
       </label>
 
-      <div className="prizes" data-testid="claims">
+      <div className="prizes three" data-testid="claims">
         {prizes.map((p) => {
           const info = PRIZE_INFO[p]
           const w = winners[p]
@@ -215,7 +236,7 @@ export default function Player({ code }) {
             <button
               key={p}
               type="button"
-              className={`prize-btn ${p === 'full' ? 'full' : ''} ${w || pending || rejected ? 'done' : ''} ${ready && !disabled ? 'ready' : ''} ${shake === p ? 'shake' : ''}`}
+              className={`prize-btn ${w || pending || rejected ? 'done' : ''} ${ready && !disabled ? 'ready' : ''} ${shake === p ? 'shake' : ''}`}
               style={{ background: info.color }}
               disabled={disabled}
               onClick={() => setAskClaim(p)}
@@ -227,7 +248,7 @@ export default function Player({ code }) {
           )
         })}
       </div>
-      <p className="center tiny muted">Tap a prize to claim it. The host checks every claim, and a wrong claim can’t be retried.</p>
+      <p className="center tiny muted" style={{ margin: 0 }}>Tap a prize to claim it. A wrong claim can’t be retried.</p>
 
       {/* ---- pop-ups ---- */}
       {callPop && (
@@ -260,14 +281,33 @@ export default function Player({ code }) {
         )
       })()}
 
-      {popup && <PlayerPopup popup={popup} room={room} myWins={myWins} onClose={() => setPopup(null)} />}
+      {popup && <PlayerPopup popup={popup} room={room} myWins={myWins} onClose={closePopup} onClaim={doClaim} claiming={claiming} />}
     </div>
   )
 }
 
-function PlayerPopup({ popup, room, myWins, onClose }) {
+function PlayerPopup({ popup, room, myWins, onClose, onClaim, claiming }) {
   const info = popup.prize ? PRIZE_INFO[popup.prize] : null
   switch (popup.kind) {
+    case 'ready': {
+      const ps = popup.prizes.filter((p) => PRIZE_INFO[p])
+      const names = ps.map((p) => PRIZE_INFO[p].name).join(' and ')
+      return (
+        <Modal onClose={onClose} testid="popup-ready">
+          <div className="icon" style={{ fontSize: '3.6rem' }}>🎉</div>
+          <h2>You’ve got {names}!</h2>
+          <p className="muted center">Claim it now, before someone else does.</p>
+          <div className="col" style={{ gap: 8 }}>
+            {ps.map((p) => (
+              <button key={p} className="btn big block" style={{ background: PRIZE_INFO[p].color, color: '#fff' }} disabled={claiming} onClick={() => onClaim(p)} data-testid={`ready-claim-${p}`}>
+                {claiming ? 'Claiming…' : `${PRIZE_INFO[p].emoji} Claim ${PRIZE_INFO[p].name}`}
+              </button>
+            ))}
+            <button className="btn ghost block" onClick={onClose} disabled={claiming}>Not now</button>
+          </div>
+        </Modal>
+      )
+    }
     case 'welcome':
       return (
         <Modal onClose={onClose} testid="popup-welcome">

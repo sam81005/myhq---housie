@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PRIZES, PRIZE_INFO, hasPrize, missingFor, prizeNumbers, sayNumber } from '../../lib/game.js'
 import { adminKeyFor, load, navigate, playerLink, post, save, screenLink, useRoom } from '../api.js'
-import { Ball, Board, Confirm, CopyLink, Logo, Modal, Spinner, Ticket, ding, speak, useChange, useToasts } from '../ui.jsx'
+import { Ball, Board, Confirm, CopyButton, Logo, Modal, Spinner, Ticket, ding, speak, useChange, useToasts } from '../ui.jsx'
 
 export default function Admin({ code }) {
   const [key, setKey] = useState(() => {
@@ -115,82 +115,90 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   const shown = room.players.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
 
   return (
-    <div className="page wide" style={{ gap: 14 }}>
+    <div className="admin-fit">
       {toasts}
       {offline && <div className="banner">Connection lost. Retrying…</div>}
-      <div className="row wrap between">
-        <div className="row" style={{ gap: 14 }}>
-          <Logo />
-          <span className="pill">{room.title}</span>
-          <span className="pill">Game {room.round}</span>
-          <span className={`pill ${room.status === 'playing' ? 'good' : room.status === 'ended' ? 'bad' : 'warn'}`} data-testid="admin-status">{room.status === 'lobby' ? 'Waiting to start' : room.status === 'playing' ? 'Playing' : 'Ended'}</span>
-        </div>
-        <div className="row">
-          <span className="muted small">Room code</span>
-          <span style={{ fontSize: '2rem', fontWeight: 900, letterSpacing: '0.15em', color: 'var(--accent)' }} data-testid="admin-code">{room.code}</span>
-        </div>
+      <div className="admin-top">
+        <Logo />
+        <span className="pill">{room.title}</span>
+        <span className="pill">Game {room.round}</span>
+        <span className={`pill ${room.status === 'playing' ? 'good' : room.status === 'ended' ? 'bad' : 'warn'}`} data-testid="admin-status">{room.status === 'lobby' ? 'Waiting to start' : room.status === 'playing' ? 'Playing' : 'Ended'}</span>
+        <span className="grow" />
+        <CopyButton label="Copy player link" url={playerLink(room.code)} testid="player-link" />
+        <a className="btn sm" href={screenLink(room.code)} target="_blank" rel="noreferrer" data-testid="screen-link">🖥️ Open presenter screen</a>
+        <span className="muted small">Room</span>
+        <span style={{ fontSize: '1.9rem', fontWeight: 900, letterSpacing: '0.15em', color: 'var(--accent)', lineHeight: 1 }} data-testid="admin-code">{room.code}</span>
       </div>
 
-      <div className="card row wrap" style={{ gap: 14 }}>
-        <div className="grow" style={{ minWidth: 260 }}><CopyLink label="Player link (share this)" url={playerLink(room.code)} testid="player-link" /></div>
-        <div className="grow" style={{ minWidth: 260 }}><CopyLink label="Presenter screen (screen-share this)" url={screenLink(room.code)} testid="screen-link" /></div>
-      </div>
-
-      <div className="admin-grid">
-        <div className="col" style={{ gap: 14 }}>
-          <div className="card row wrap" style={{ gap: 18 }}>
+      <div className="admin-body">
+        <div className="admin-main">
+          <div className="card row wrap" style={{ gap: 14, padding: 12, flex: 'none' }}>
             <div className="lastcall grow">
               {room.lastCall ? (
                 <>
-                  <Ball key={room.lastCall.n} n={room.lastCall.num} size={110} className="roll-in" />
+                  <Ball key={room.lastCall.n} n={room.lastCall.num} size={88} className="roll-in" />
                   <div>
                     <div className="tiny muted" style={{ fontWeight: 800, textTransform: 'uppercase' }}>Call #{room.lastCall.n} · read this out</div>
-                    <div style={{ fontSize: '3rem', fontWeight: 900, lineHeight: 1 }} data-testid="admin-last">{room.lastCall.num}</div>
-                    <div className="muted">{sayNumber(room.lastCall.num)}</div>
+                    <div style={{ fontSize: '2.6rem', fontWeight: 900, lineHeight: 1 }} data-testid="admin-last">{room.lastCall.num}</div>
+                    <div className="muted small">{sayNumber(room.lastCall.num)}</div>
                   </div>
                 </>
               ) : (
                 <div className="muted" style={{ fontWeight: 700 }}>No numbers called yet. {live.length} {live.length === 1 ? 'player has' : 'players have'} joined. Press <b>Start game</b> when everyone’s in.</div>
               )}
             </div>
-            <div className="col" style={{ minWidth: 240 }}>
-              <button className="btn primary huge" onClick={callNext} disabled={busy || ended || calls.length >= 90} data-testid="call-next">
+            <div className="col" style={{ minWidth: 230, gap: 8 }}>
+              <button className="btn primary big" onClick={callNext} disabled={busy || ended || calls.length >= 90} data-testid="call-next">
                 📣 {calls.length ? (calls.length >= 90 ? 'All 90 called' : 'Call next number') : 'Start game'}
               </button>
               <label className="row small between" style={{ fontWeight: 700 }}>Auto-call
-                <select className="input" style={{ width: 150, padding: '6px 10px', fontSize: '0.9rem' }} value={autoSeconds} onChange={(e) => setAutoSeconds(Number(e.target.value))} data-testid="auto-call">
+                <select className="input" style={{ width: 140, padding: '5px 10px', fontSize: '0.9rem' }} value={autoSeconds} onChange={(e) => setAutoSeconds(Number(e.target.value))} data-testid="auto-call">
                   <option value={0}>Off</option>
                   {[5, 8, 10, 12, 15, 20, 30].map((s) => <option key={s} value={s}>Every {s}s</option>)}
                 </select>
               </label>
               {autoSeconds > 0 && <span className="tiny muted">{autoBlocked || 'Running. Keep this tab open.'}</span>}
-              <label className="row small" style={{ gap: 8 }}><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Read numbers aloud on this laptop</label>
+              <label className="row tiny" style={{ gap: 6 }}><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Read numbers aloud here</label>
             </div>
           </div>
 
-          <div className="card">
-            <div className="row between"><h2>Board</h2><span className="muted small" data-testid="admin-count">{calls.length}/90 called</span></div>
-            <Board calls={calls} testid="admin-board" />
-          </div>
-
-          <div className="card row wrap" style={{ gap: 10 }}>
-            <button className="btn" onClick={() => setNextRoundPrizes([...prizes])} disabled={busy} data-testid="new-game">🔄 New game</button>
-            {ended
-              ? <button className="btn" onClick={() => act({ action: 'reopen' }, 'Game reopened')} disabled={busy} data-testid="reopen">↩️ Reopen game</button>
-              : <button className="btn bad" onClick={() => setAsk({ kind: 'end' })} disabled={busy} data-testid="end-game">🏁 End game & show results</button>}
-            {room.announce && <button className="btn ghost" onClick={() => act({ action: 'clearAnnounce' })} disabled={busy}>Hide winner pop-up</button>}
+          <div className="card fillcard">
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <h2 style={{ margin: 0 }}>Board <span className="muted small" data-testid="admin-count">{calls.length}/90</span></h2>
+              <div className="row" style={{ gap: 8 }}>
+                <button className="btn sm" onClick={() => setNextRoundPrizes([...prizes])} disabled={busy} data-testid="new-game">🔄 New game</button>
+                {ended
+                  ? <button className="btn sm" onClick={() => act({ action: 'reopen' }, 'Game reopened')} disabled={busy} data-testid="reopen">↩️ Reopen</button>
+                  : <button className="btn sm bad" onClick={() => setAsk({ kind: 'end' })} disabled={busy} data-testid="end-game">🏁 End game</button>}
+                {room.announce && <button className="btn sm ghost" onClick={() => act({ action: 'clearAnnounce' })} disabled={busy}>Hide winner pop-up</button>}
+              </div>
+            </div>
+            <Board calls={calls} testid="admin-board" fill />
           </div>
         </div>
 
-        <div className="col" style={{ gap: 14 }}>
-          <div className="card">
-            <h2>Claims {pending.length > 0 && <span className="pill warn" data-testid="pending-count">{pending.length} waiting</span>}</h2>
-            {!room.claims.length ? <p className="muted small" style={{ margin: 0 }}>No claims yet. When a player claims, a pop-up opens here to check it.</p> : (
-              <ul className="list scroll" data-testid="claim-log">
+        <div className="admin-side">
+          <div className="card" style={{ flex: 'none', padding: 12 }}>
+            <h2 style={{ marginBottom: 6 }}>Prizes</h2>
+            <ul className="list compact" data-testid="admin-prizes">
+              {prizes.map((p) => (
+                <li key={p}>
+                  <span>{PRIZE_INFO[p].emoji}</span>
+                  <span className="grow"><b>{PRIZE_INFO[p].name}</b></span>
+                  {winners[p] ? <span className="small" style={{ textAlign: 'right' }}><b>{winners[p].names.join(' & ')}</b><span className="tiny muted"> · #{winners[p].n}</span></span> : <span className="pill">Open</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="card fillcard" style={{ padding: 12 }}>
+            <h2 style={{ marginBottom: 6 }}>Claims {pending.length > 0 && <span className="pill warn" data-testid="pending-count">{pending.length} waiting</span>}</h2>
+            {!room.claims.length ? <p className="muted small" style={{ margin: 0 }}>No claims yet. When a player claims, a pop-up opens to check it.</p> : (
+              <ul className="list compact inner-scroll" data-testid="claim-log">
                 {[...room.claims].reverse().map((c) => (
                   <li key={c.id}>
                     <span>{PRIZE_INFO[c.prize].emoji}</span>
-                    <span className="grow"><b>{c.name}</b> · {PRIZE_INFO[c.prize].name}<span className="tiny muted"> · call #{c.n}</span></span>
+                    <span className="grow"><b>{c.name}</b> · {PRIZE_INFO[c.prize].name}<span className="tiny muted"> · #{c.n}</span></span>
                     {c.status === 'pending'
                       ? <button className="btn sm accent" onClick={() => { setDismissed((d) => { const n = new Set(d); n.delete(c.id); return n }); setReview(c.prize) }}>Check</button>
                       : <span className={`pill ${c.status === 'confirmed' ? 'good' : c.status === 'rejected' ? 'bad' : ''}`}>{c.status === 'confirmed' ? 'Winner' : c.status === 'rejected' ? 'Rejected' : 'Too late'}</span>}
@@ -200,26 +208,13 @@ function AdminRoom({ code, adminKey, onBadKey }) {
             )}
           </div>
 
-          <div className="card">
-            <h2>Prizes</h2>
-            <ul className="list" data-testid="admin-prizes">
-              {prizes.map((p) => (
-                <li key={p}>
-                  <span>{PRIZE_INFO[p].emoji}</span>
-                  <span className="grow"><b>{PRIZE_INFO[p].name}</b></span>
-                  {winners[p] ? <span className="small" style={{ textAlign: 'right' }}><b>{winners[p].names.join(' & ')}</b><span className="tiny muted" style={{ display: 'block' }}>on call #{winners[p].n}</span></span> : <span className="pill">Open</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="card">
-            <div className="row between" style={{ marginBottom: 8 }}>
+          <div className="card fillcard" style={{ padding: 12, flex: 1.4 }}>
+            <div className="row between" style={{ marginBottom: 6 }}>
               <h2 style={{ margin: 0 }}>Players <span data-testid="admin-player-count">{live.length}</span></h2>
               <span className="small muted"><span className="dot on" /> {online} online</span>
             </div>
-            <input className="input" style={{ padding: '8px 12px', fontSize: '0.95rem', marginBottom: 8 }} placeholder="Search names" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <ul className="list scroll" data-testid="admin-players">
+            <input className="input" style={{ padding: '6px 10px', fontSize: '0.9rem', marginBottom: 6, flex: 'none' }} placeholder="Search names" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <ul className="list compact inner-scroll" data-testid="admin-players">
               {shown.map((p) => (
                 <li key={p.id} className={p.removed ? 'removed' : ''} data-testid={`player-${p.name}`}>
                   <span className={`dot ${!p.removed && (room.seen[p.id] ?? p.joinedAt) > onlineCut ? 'on' : ''}`} />

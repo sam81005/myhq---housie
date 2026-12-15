@@ -116,7 +116,7 @@ export default function Screen({ code }) {
           ) : <div className="saying muted">Get ready…</div>}
         </div>
         <div className="col" style={{ gap: '2vh', minHeight: 0 }}>
-          <div className="card" style={{ padding: '1.5vh' }}><Board calls={calls} testid="screen-board" /></div>
+          <div className="card" style={{ padding: '1.5vh', flex: 1, minHeight: 0, display: 'flex' }}><Board calls={calls} testid="screen-board" fill /></div>
           <div className="prizebar" data-testid="screen-prizes">
             {room.prizes.map((p) => (
               <div key={p} className={`p ${winners[p] ? 'won' : ''}`}>

@@ -32,7 +32,7 @@ export default function Host() {
   }
 
   return (
-    <div className="page" style={{ paddingTop: '5vh' }}>
+    <div className="page" style={{ paddingTop: '3vh', gap: 10 }}>
       <Logo />
       <h1 style={{ fontSize: '2rem', marginTop: 10 }}>Host a Housie game</h1>
       <form className="card col" onSubmit={create}>
@@ -44,13 +44,14 @@ export default function Host() {
         </label>
         <div className="col" style={{ gap: 6 }}>
           <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Prizes</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
           {PRIZES.map((p) => (
             <label key={p} className="check">
               <input type="checkbox" checked={prizes.includes(p)} onChange={(e) => setPrizes((a) => (e.target.checked ? PRIZES.filter((x) => x === p || a.includes(x)) : a.filter((x) => x !== p)))} />
               <span>{PRIZE_INFO[p].emoji} {PRIZE_INFO[p].name}</span>
-              <span className="tiny muted" style={{ marginLeft: 'auto' }}>{PRIZE_INFO[p].rule}</span>
             </label>
           ))}
+          </div>
         </div>
         {error && <div className="error" role="alert" data-testid="host-error">{error}</div>}
         <button className="btn primary big block" disabled={busy || !pin || !prizes.length} data-testid="host-create">{busy ? 'Creating…' : 'Create room'}</button>

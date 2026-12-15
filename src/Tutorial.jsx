@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PLACES, canPlace, lines } from '../lib/wingo.js'
-import { Chip, Confetti, Grid, TimerBar } from './ui.jsx'
+import { Chip, Confetti, Grid, TimerBar, speak } from './ui.jsx'
 
 // A sample game. The starting grid has one fixed number in every row and column, like the real game.
 const START = [
@@ -31,7 +31,6 @@ const SCENES = [
   { ms: 2300, title: 'Keep going…', say: '14 next.', put: [15, 14], finger: 15 },
   { ms: 4800, title: 'A full column! +1 point', say: '20 finishes the first column. Columns count too: that’s 2 points.', put: [20, 20], finger: 20, cheer: true },
   { ms: 5600, title: 'No box fits?', say: '5 is too small for every empty box, because the top row and first column are already full. No green box means it’s skipped. That’s fine.', hand: 5, noFit: true },
-  { ms: 5200, title: 'Tip: leave room', say: 'Put small numbers near the top-left and big ones near the bottom-right, so later numbers still fit.', show: 'tip' },
   { ms: 7000, title: 'When time runs out', say: 'podium', show: 'podium' },
   { ms: 6500, title: 'Good to know', say: 'rules', show: 'rules' },
   { ms: 5000, title: 'Ready?', say: 'Type your name and the room code from your host. Good luck!', show: 'outro' },
@@ -91,10 +90,7 @@ export default function Tutorial({ onClose, big }) {
 
   useEffect(() => {
     if (!voice || !playing || !('speechSynthesis' in window)) return
-    speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(SPOKEN[scene.say] || `${scene.title}. ${scene.say}`)
-    u.rate = 1.02
-    speechSynthesis.speak(u)
+    speak((SPOKEN[scene.say] || `${scene.title}. ${scene.say}`).replace(/[→↓📌🏠🥈🥉]/g, ''), { rate: 1 })
   }, [idx, voice, playing]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { try { speechSynthesis.cancel() } catch { /* none */ } }, [])
 
@@ -147,9 +143,6 @@ export default function Tutorial({ onClose, big }) {
                 )}
               </div>
               <div className={`tut-grid ${scene.show === 'arrows' ? 'arrows' : ''}`}>
-                {scene.show === 'tip'
-                  ? <div className="tip-map"><span>small</span><span>big</span></div>
-                  : null}
                 <Grid cells={cells} start={START} hand={scene.hand} bad={scene.bad ?? -1} finger={sceneT > 600 ? scene.finger ?? -1 : -1} testid="tut-grid" />
               </div>
               {scene.cheer && sceneT > 500 && <Confetti count={40} />}

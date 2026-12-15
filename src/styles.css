@@ -322,5 +322,3 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
 .tut.big .tut-grid .cell { font-size: 2.2rem; }
 .tut-grid.arrows::before { content: '→'; position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 1.6rem; font-weight: 900; color: var(--accent); animation: drop 0.4s both; }
 .tut-grid.arrows::after { content: '↓'; position: absolute; left: -26px; top: 50%; transform: translateY(-50%); font-size: 1.6rem; font-weight: 900; color: var(--accent); animation: drop 0.4s 0.3s both; }
-.tip-map { position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: 18px; background: linear-gradient(135deg, rgb(59 155 255 / 0.45), transparent 45%, transparent 55%, rgb(255 90 122 / 0.45)); display: flex; justify-content: space-between; align-items: stretch; padding: 10px; font-weight: 900; color: #fff; text-shadow: 0 2px 4px #000; animation: fade 0.5s both; }
-.tip-map span:first-child { align-self: flex-start; } .tip-map span:last-child { align-self: flex-end; }

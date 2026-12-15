@@ -155,15 +155,43 @@ export function CopyButton({ label, url, testid }) {
   )
 }
 
-/** Reads a number (or any text) aloud with the browser's voice (works after one tap on the page). */
-export function speak(n) {
+// Picks the most natural English voice this device has: Edge's "Natural" voices, Apple's Premium/Enhanced
+// voices and Google's voices sound far better than the default robot. Novelty voices are skipped.
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|jester|junior|kathy|organ|ralph|superstar|trinoids|whisper|wobble|zarvox|compact|eloquence|grandma|grandpa|reed|rocko|sandy|shelley|flo/i
+function voiceScore(v) {
+  const n = v.name
+  let s = 0
+  if (NOVELTY.test(n)) return -1000
+  if (/natural|neural/i.test(n)) s += 100
+  if (/premium/i.test(n)) s += 90
+  if (/enhanced/i.test(n)) s += 70
+  if (/google/i.test(n)) s += 60
+  if (/samantha|ava|allison|serena|daniel|karen|moira|tessa|zoe|evan|nathan|aaron|rishi|veena|neerja|prabhat/i.test(n)) s += 35
+  if (/en[-_]IN/i.test(v.lang)) s += 20
+  else if (/en[-_](GB|US|AU)/i.test(v.lang)) s += 10
+  if (!v.localService) s += 5
+  return s
+}
+let best = null
+function bestVoice() {
+  if (best) return best
+  const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang))
+  if (!vs.length) return null
+  best = vs.sort((a, b) => voiceScore(b) - voiceScore(a))[0]
+  return best
+}
+try { speechSynthesis.addEventListener?.('voiceschanged', () => { best = null }) } catch { /* no speech */ }
+
+/** Reads a number (or any text) aloud in the most natural voice this device has (works after one tap on the page). */
+export function speak(n, { rate = 0.95 } = {}) {
   try {
     if (!('speechSynthesis' in window)) return
     speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(typeof n === 'number' ? `Number ${n}` : String(n))
-    const voice = speechSynthesis.getVoices().find((v) => /en[-_]IN/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^en/i.test(v.lang))
-    if (voice) u.voice = voice
-    u.rate = 0.92
+    const u = new SpeechSynthesisUtterance(typeof n === 'number' ? `Number ${n}.` : String(n))
+    const voice = bestVoice()
+    if (voice) { u.voice = voice; u.lang = voice.lang }
+    u.rate = rate
+    u.pitch = 1.02
     speechSynthesis.speak(u)
   } catch { /* no voice */ }
 }

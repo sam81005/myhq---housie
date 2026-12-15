@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PLACES, lines, placesFor } from '../../lib/wingo.js'
+import { LIGHTNING, PLACES, lines, placesFor } from '../../lib/wingo.js'
 import { load, navigate, playerKey, post, save, useRoom } from '../api.js'
-import { Chip, Confetti, Grid, Logo, Modal, Spinner, TimerBar, buzz, ding, noteServerTime, useChange, useClock, useToasts } from '../ui.jsx'
+import { Chip, Confetti, Grid, Logo, Modal, Spinner, TimerBar, buzz, ding, leaderOf, noteServerTime, useChange, useClock, useLightningSounds, useToasts } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 const PING_MS = 20000
@@ -58,6 +58,15 @@ export default function Player({ code }) {
     if (!n) return
     ding('call'); buzz(40)
     if (old && grid && grid.placed?.[old] == null && room.calls[old - 1]) toast(`${room.calls[old - 1]} wasn’t placed, so it’s skipped.`, '', '⏭️', 2600)
+  })
+  // Lightning round: a pop-up when it starts, ticking in the last 3 seconds of each number.
+  useLightningSounds(ck, status === 'playing')
+  useChange(ck.lightning, (z) => { if (z && !ck.over && status === 'playing') { toast(`Lightning round! The last ${LIGHTNING} numbers come every ${room.fast / 1000} seconds.`, 'warn', '⚡', 4500); buzz([80, 60, 80]) } })
+  // Someone new takes the lead.
+  const leader = leaderOf(room)
+  useChange(leader?.id, (id, old) => {
+    if (!id || old === undefined || status !== 'playing') return
+    toast(id === seat.pid ? `You’re in the lead with ${leader.lines} points!` : `${leader.name} takes the lead with ${leader.lines} points.`, id === seat.pid ? 'good' : '', '👑', 3000)
   })
   // The timer says a new number is due: fetch it straight away instead of waiting for the next poll.
   useEffect(() => { if (room?.current && ck.n > room.current.n) refresh() }, [ck.n]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -161,17 +170,17 @@ export default function Player({ code }) {
         </div>
       </div>
 
-      <div className="card deal" ref={tray} data-tray>
+      <div className={`card deal ${live && ck.lightning ? 'zap' : ''}`} ref={tray} data-tray>
         {status === 'lobby' && (
           <div className="col center" style={{ gap: 4, width: '100%' }}>
             <strong style={{ fontSize: '1.1rem' }}>Waiting for the host to start…</strong>
-            <span className="small muted">👥 {room.table.length} in · {room.total} numbers · {room.per / 1000} s each</span>
+            <span className="small muted">👥 {room.table.length} in · {room.total} numbers · {room.per / 1000} s each{room.lightning ? ` · ⚡ last ${LIGHTNING} faster` : ''}</span>
           </div>
         )}
         {live && (
           <>
             <div className="col" style={{ gap: 2, alignItems: 'center', minWidth: 70 }}>
-              <span className="tiny muted" style={{ fontWeight: 800 }}>NUMBER</span>
+              <span className="tiny muted" style={{ fontWeight: 800 }}>{ck.lightning ? '⚡ FAST' : 'NUMBER'}</span>
               <strong className="mono" style={{ fontSize: '1.05rem' }} data-testid="deal-count">{cur.n} / {room.total}</strong>
             </div>
             <div className="grow col" style={{ gap: 6, alignItems: 'center' }}>
@@ -195,7 +204,7 @@ export default function Player({ code }) {
           </div>
         )}
       </div>
-      {live && <TimerBar left={waitingNext ? 0 : ck.left} per={room.per} paused={ck.paused} />}
+      {live && <TimerBar left={waitingNext ? 0 : ck.left} per={ck.len || room.per} paused={ck.paused} lightning={ck.lightning} />}
 
       <div className="gridwrap">
         <Grid cells={drag && drag.from !== 'tray' ? grid.cells.map((v, i) => (i === drag.from ? 0 : v)) : grid.cells} start={room.start} hand={drag ? cur?.num : hand} mine={drag ? -1 : myBox} bad={bad} onCell={live && hand ? (i) => place(i) : undefined} onCellDown={live ? (e, i) => i === myBox && startDrag(e, i) : undefined} />

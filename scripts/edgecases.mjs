@@ -38,7 +38,7 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
     if (n < 20) await post({ action: 'skip', code, key })
   }
   let p = await pub(code)
-  ok(p.perfect?.name === 'Asha' && p.total === 20, 'perfect grid: Asha fills all 25 boxes, game set to end after number 20')
+  ok(p.perfect?.name === 'Asha' && p.endN === 20, 'perfect grid: Asha fills all 25 boxes, game set to end after number 20')
   ok(p.status === 'playing', 'others still get the rest of number 20 to place it')
   const r = await put(code, ravi, 20, p.current.num - 1)
   ok(r.status === 200, 'Ravi can still place number 20')
@@ -143,5 +143,33 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   const rs = await Promise.all(spots.slice(0, 2).map((i) => put(code, a, 1, i)))
   const g = (await get({ code, key })).body.grids[a.pid].cells
   ok(rs.every((r) => r.status === 200) && g.filter((x) => x === p.current.num).length === 1, 'two quick taps leave the number in one box only')
+}
+// 9. Lightning round: the last 5 numbers are faster, and a shout-out says what was finished.
+{
+  const { code, key, ps: [a] } = await room(['Asha'], { per: 20, total: 25 }, (m) => {
+    m.start = Array(CELLS).fill(0); m.start[0] = 1; m.start[1] = 2; m.start[2] = 3; m.start[3] = 4
+    m.order = [...Array.from({ length: 20 }, (_, i) => 30 + i), 9, 50, 51, 52, 53]
+  })
+  await post({ action: 'start', code, key })
+  const m = await meta(code)
+  ok(m.timing.fast === 10000, 'lightning numbers get 10 s when the rest get 20 s')
+  m.timing.startAt = Date.now() - 20 * 20000 - 100 // number 21 just started
+  await setMeta(m)
+  let p = await pub(code)
+  ok(p.current.n === 21 && p.lightning, 'number 21 is the first lightning number')
+  const r = await put(code, a, 21, 4)
+  ok(r.status === 200 && r.body.gained === 1, 'Asha finishes the top row with 9')
+  p = await pub(code)
+  ok(p.table[0].what === 'Row 1' && p.table[0].gain === 1, 'the big screen gets “Asha finished Row 1”')
+  m.timing.startAt = Date.now() - (20 * 20000 + 10000) - 100 // 10 s later: number 22
+  await setMeta(m)
+  ok((await pub(code)).current.n === 22, '10 s later, number 22')
+  m.timing.startAt = Date.now() - (20 * 20000 + 5 * 10000) - 10
+  await setMeta(m)
+  ok((await pub(code)).status === 'ended', 'the game ends after 20 × 20 s + 5 × 10 s')
+}
+{
+  const { code, key } = await room(['Asha'], { per: 15, total: 30, lightning: false })
+  ok((await meta(code)).timing.fast === 0, 'the lightning round can be switched off')
 }
 console.log(`All ${count} edge cases passed`)

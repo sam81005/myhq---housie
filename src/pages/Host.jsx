@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { DEFAULT_PER, DEFAULT_TOTAL, PER_CHOICES, TOTAL_CHOICES, cleanCode, mmss } from '../../lib/wingo.js'
+import { DEFAULT_PER, DEFAULT_TOTAL, LIGHTNING, PER_CHOICES, TOTAL_CHOICES, cleanCode, fastFor, gameLength, mmss } from '../../lib/wingo.js'
 import { adminKeyFor, navigate, post, save } from '../api.js'
 import { Logo } from '../ui.jsx'
 
-export function Settings({ per, setPer, total, setTotal }) {
+export function Settings({ per, setPer, total, setTotal, lightning, setLightning }) {
   return (
     <div className="col" style={{ gap: 10 }}>
       <label className="field">Seconds per number
@@ -16,7 +16,8 @@ export function Settings({ per, setPer, total, setTotal }) {
           {TOTAL_CHOICES.map((n) => <option key={n} value={n}>{n} numbers{n === DEFAULT_TOTAL ? ' (recommended)' : ''}</option>)}
         </select>
       </label>
-      <p className="small muted" style={{ margin: 0 }}>The game lasts about <strong>{mmss(per * total * 1000)}</strong>. More numbers make full lines easier.</p>
+      <label className="check"><input type="checkbox" checked={lightning} onChange={(e) => setLightning(e.target.checked)} data-testid="set-lightning" /> ⚡ Lightning round<span className="tiny muted" style={{ marginLeft: 'auto' }}>last {LIGHTNING} numbers, {fastFor(per * 1000) / 1000} s each</span></label>
+      <p className="small muted" style={{ margin: 0 }}>The game lasts about <strong>{mmss(gameLength(per * 1000, total, lightning))}</strong>. More numbers make full lines easier.</p>
     </div>
   )
 }
@@ -26,6 +27,7 @@ export default function Host() {
   const [title, setTitle] = useState('myHQ Wingo')
   const [per, setPer] = useState(DEFAULT_PER)
   const [total, setTotal] = useState(DEFAULT_TOTAL)
+  const [lightning, setLightning] = useState(true)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -34,7 +36,7 @@ export default function Host() {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const res = await post({ action: 'create', pin, title, per, total })
+      const res = await post({ action: 'create', pin, title, per, total, lightning })
       save(adminKeyFor(res.code), res.adminKey)
       navigate(`/admin/${res.code}`)
     } catch (err) { setError(err.message); setBusy(false) }
@@ -61,7 +63,7 @@ export default function Host() {
         <label className="field">Game name (shown on the big screen)
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} data-testid="host-title" />
         </label>
-        <Settings per={per} setPer={setPer} total={total} setTotal={setTotal} />
+        <Settings per={per} setPer={setPer} total={total} setTotal={setTotal} lightning={lightning} setLightning={setLightning} />
         {error && <div className="error" role="alert" data-testid="host-error">{error}</div>}
         <button className="btn primary big block" disabled={busy || !pin} data-testid="host-create">{busy ? 'Creating…' : 'Create room'}</button>
       </form>

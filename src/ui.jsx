@@ -201,16 +201,17 @@ let audio
 export function ding(kind = 'call') {
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)()
-    const notes = kind === 'win' ? [523, 659, 784, 1047] : kind === 'bad' ? [330, 247] : [880]
+    const notes = kind === 'win' ? [523, 659, 784, 1047] : kind === 'bad' ? [330, 247] : kind === 'tick' ? [1400] : kind === 'zap' ? [440, 880, 1320, 1760] : [880]
     notes.forEach((f, i) => {
       const o = audio.createOscillator()
       const g = audio.createGain()
       o.frequency.value = f
-      o.type = 'sine'
-      const t = audio.currentTime + i * 0.12
+      const t = audio.currentTime + i * (kind === 'zap' ? 0.07 : 0.12)
+      const len = kind === 'tick' ? 0.06 : 0.25
+      o.type = kind === 'tick' ? 'square' : kind === 'zap' ? 'sawtooth' : 'sine'
       g.gain.setValueAtTime(0.0001, t)
-      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
+      g.gain.exponentialRampToValueAtTime(kind === 'tick' ? 0.12 : 0.25, t + 0.01)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len)
       o.connect(g).connect(audio.destination)
       o.start(t)
       o.stop(t + 0.3)
@@ -261,12 +262,52 @@ export function useClock(room, ms = 200) {
   return clock(room?.timing, serverNow())
 }
 
-export function TimerBar({ left, per, paused }) {
+export function TimerBar({ left, per, paused, lightning }) {
   const pct = per ? Math.max(0, Math.min(100, (left / per) * 100)) : 0
   const urgent = left < 4000 && !paused
   return (
-    <div className={`timerbar ${urgent ? 'urgent' : ''}`} aria-label={`${Math.ceil(left / 1000)} seconds left`}>
+    <div className={`timerbar ${urgent ? 'urgent' : ''} ${lightning ? 'zap' : ''}`} aria-label={`${Math.ceil(left / 1000)} seconds left`}>
       <div style={{ width: `${pct}%` }} />
     </div>
   )
+}
+
+/** Ticks in the last 3 seconds of each lightning number, plus a zap when the lightning round starts. */
+export function useLightningSounds(ck, on = true) {
+  const sec = ck.over || ck.paused ? 0 : Math.ceil(ck.left / 1000)
+  useChange(sec, (x) => { if (on && ck.lightning && x > 0 && x <= 3) ding('tick') })
+  useChange(ck.lightning, (z) => { if (on && z && !ck.over) ding('zap') })
+}
+
+/**
+ * Shout-outs: watches the leaderboard and returns the moves that just finished a row or column,
+ * newest first, each { key, name, what, lines }. Nothing is announced for moves made before the page opened.
+ */
+export function useShoutouts(room, keepMs = 6000) {
+  const seen = useRef(null)
+  const [items, setItems] = useState([])
+  useEffect(() => {
+    const table = room?.table
+    if (!table) return
+    if (!seen.current || seen.current.round !== room.round) {
+      seen.current = { round: room.round, at: Object.fromEntries(table.map((r) => [r.id, r.at || 0])) }
+      return
+    }
+    const fresh = table.filter((r) => (r.at || 0) > (seen.current.at[r.id] || 0) && r.gain > 0 && r.what)
+    for (const r of table) seen.current.at[r.id] = Math.max(seen.current.at[r.id] || 0, r.at || 0)
+    if (!fresh.length) return
+    const add = fresh.sort((a, b) => b.at - a.at).map((r) => ({ key: `${r.id}-${r.at}`, name: r.name, what: r.what, lines: r.lines, born: Date.now() }))
+    setItems((a) => [...add, ...a].slice(0, 12))
+  }, [room?.table, room?.round])
+  useEffect(() => {
+    const t = setInterval(() => setItems((a) => (a.some((x) => Date.now() - x.born > keepMs) ? a.filter((x) => Date.now() - x.born <= keepMs) : a)), 1000)
+    return () => clearInterval(t)
+  }, [keepMs])
+  return items
+}
+
+/** The current leader, for "takes the lead" pop-ups (null when nobody has points). */
+export const leaderOf = (room) => {
+  const top = room?.table?.filter((r) => r.place === 1 && r.lines > 0) || []
+  return top.length === 1 ? top[0] : null
 }

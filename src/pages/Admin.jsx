@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { PLACES, lines, mmss } from '../../lib/wingo.js'
+import { PLACES, gameLength, lines, mmss } from '../../lib/wingo.js'
 import { adminKeyFor, load, navigate, playerLink, post, save, screenLink, useRoom } from '../api.js'
-import { Chip, Confirm, CopyButton, Dealt, Grid, Logo, Modal, Spinner, TimerBar, ding, speak, useChange, useClock, useToasts } from '../ui.jsx'
+import { Chip, Confirm, CopyButton, Dealt, Grid, Logo, Modal, Spinner, TimerBar, ding, speak, useChange, useClock, useShoutouts, useToasts } from '../ui.jsx'
 import { Settings } from './Host.jsx'
 
 export default function Admin({ code }) {
@@ -44,6 +44,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   const [filter, setFilter] = useState('')
   const [next, setNext] = useState(null) // new-game settings { per, total }
   const ck = useClock(room)
+  const shouts = useShoutouts(room, 60000)
 
   useEffect(() => { if (error && /admin link/i.test(error)) onBadKey() }, [error]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,7 +89,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         <Logo />
         <span className="pill">{room.title}</span>
         <span className="pill">Game {room.round}</span>
-        <span className="pill" title="Seconds per number × numbers dealt">⏱ {room.per / 1000} s × {room.total}</span>
+        <span className="pill" title="Seconds per number × numbers dealt">⏱ {room.per / 1000} s × {room.total}{room.lightning ? ` · ⚡ last 5 at ${room.fast / 1000} s` : ''}</span>
         <span className={`pill ${playing ? 'good' : ended ? 'bad' : 'warn'}`} data-testid="admin-status">{status === 'lobby' ? 'Waiting to start' : ended ? 'Ended' : ck.paused ? 'Paused' : 'Playing'}</span>
         <span className="grow" />
         <button className={`btn sm ${room.locked ? 'accent' : ''}`} onClick={() => act({ action: 'lock', locked: !room.locked }, room.locked ? 'Room unlocked: new players can join' : 'Room locked: no new players can join')} disabled={busy} data-testid="lock-room" title="Stop new players (and bots) joining once everyone is in">
@@ -105,18 +106,18 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         <div className="admin-main">
           <div className="card row wrap" style={{ gap: 16, padding: 14, flex: 'none' }}>
             <div className="lastcall grow">
-              {status === 'lobby' && <div className="muted" style={{ fontWeight: 700 }}>{live.length} {live.length === 1 ? 'player has' : 'players have'} joined. Press <b>Start game</b> when everyone’s in. Numbers then come every {room.per / 1000} seconds on their own, about {mmss(room.per * room.total)} in all.</div>}
+              {status === 'lobby' && <div className="muted" style={{ fontWeight: 700 }}>{live.length} {live.length === 1 ? 'player has' : 'players have'} joined. Press <b>Start game</b> when everyone’s in. Numbers then come every {room.per / 1000} seconds on their own{room.lightning ? `, and the last 5 every ${room.fast / 1000} seconds` : ''}, about {mmss(gameLength(room.per, room.total, room.lightning))} in all.</div>}
               {playing && cur && (
                 <>
                   <Chip key={cur.n} n={cur.num} size={96} className="pop" />
                   <div className="col grow" style={{ gap: 6 }}>
-                    <div className="tiny muted" style={{ fontWeight: 800, textTransform: 'uppercase' }}>Number {cur.n} of {room.total}{ck.paused ? ' · paused' : ''}</div>
+                    <div className="tiny muted" style={{ fontWeight: 800, textTransform: 'uppercase' }}>Number {cur.n} of {room.total}{ck.lightning ? ' · ⚡ lightning round' : ''}{ck.paused ? ' · paused' : ''}</div>
                     <div className="row" style={{ gap: 10 }}>
                       <span style={{ fontSize: '2.4rem', fontWeight: 900, lineHeight: 1 }} data-testid="admin-current">{cur.num}</span>
                       <span className="mono" style={{ fontSize: '1.4rem', fontWeight: 800 }} data-testid="admin-left">{ck.paused ? '⏸' : `${Math.ceil(ck.left / 1000)}s`}</span>
                       <span className="muted small">· game ends in {mmss(ck.gameLeft)}</span>
                     </div>
-                    <TimerBar left={ck.left} per={room.per} paused={ck.paused} />
+                    <TimerBar left={ck.left} per={ck.len || room.per} paused={ck.paused} lightning={ck.lightning} />
                   </div>
                 </>
               )}
@@ -127,12 +128,12 @@ function AdminRoom({ code, adminKey, onBadKey }) {
               {playing && (
                 <>
                   <button className="btn" onClick={() => act({ action: ck.paused ? 'resume' : 'pause' }, ck.paused ? 'Timer running again' : 'Timer paused for everyone')} disabled={busy} data-testid="pause">{ck.paused ? '▶️ Resume timer' : '⏸ Pause timer'}</button>
-                  <button className="btn" onClick={() => act({ action: 'skip' })} disabled={busy || cur?.n >= room.total} data-testid="skip" title="Everyone has placed it? Deal the next number now">⏭ Next number now</button>
+                  <button className="btn" onClick={() => act({ action: 'skip' })} disabled={busy || cur?.n >= room.endN} data-testid="skip" title="Everyone has placed it? Deal the next number now">⏭ Next number now</button>
                   <button className="btn bad" onClick={() => setAsk({ kind: 'end' })} disabled={busy} data-testid="end-game">🏁 End game</button>
                 </>
               )}
-              {ended && <button className="btn primary big" onClick={() => setNext({ per: room.per / 1000, total: room.planned })} disabled={busy} data-testid="new-game">🔄 New game</button>}
-              {status === 'lobby' && <button className="btn sm ghost" onClick={() => setNext({ per: room.per / 1000, total: room.planned })} disabled={busy} data-testid="change-settings">⚙️ Change timing</button>}
+              {ended && <button className="btn primary big" onClick={() => setNext({ per: room.per / 1000, total: room.planned, lightning: room.lightning })} disabled={busy} data-testid="new-game">🔄 New game</button>}
+              {status === 'lobby' && <button className="btn sm ghost" onClick={() => setNext({ per: room.per / 1000, total: room.planned, lightning: room.lightning })} disabled={busy} data-testid="change-settings">⚙️ Change timing</button>}
               <label className="row tiny" style={{ gap: 6 }}><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> Read numbers aloud here</label>
             </div>
           </div>
@@ -160,6 +161,14 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         </div>
 
         <div className="admin-side">
+          <div className="card" style={{ padding: 12, flex: 'none' }}>
+            <h2 style={{ marginBottom: 6 }}>🔥 Shout-outs</h2>
+            {shouts.length ? (
+              <ul className="list compact" data-testid="admin-shouts">
+                {shouts.slice(0, 5).map((x) => <li key={x.key}><span>🔥</span><span className="grow"><b>{x.name}</b> finished {x.what}</span><span className="pill">{x.lines} {x.lines === 1 ? "point" : "points"}</span></li>)}
+              </ul>
+            ) : <p className="small muted" style={{ margin: 0 }}>When someone finishes a row or column, it pops up here and on the big screen.</p>}
+          </div>
           <div className="card fillcard" style={{ padding: 12 }}>
             <div className="row between" style={{ marginBottom: 6 }}>
               <h2 style={{ margin: 0 }}>Leaderboard <span data-testid="admin-player-count">{live.length}</span></h2>
@@ -223,11 +232,11 @@ function AdminRoom({ code, adminKey, onBadKey }) {
           <div className="icon">{status === 'lobby' ? '⚙️' : '🔄'}</div>
           <h2>{status === 'lobby' ? 'Change the timing' : 'Start a new game?'}</h2>
           <p className="muted center">{status === 'lobby' ? 'This also deals a fresh starting grid.' : 'Same room code and players. Everyone gets a fresh grid and the points reset.'}</p>
-          <Settings per={next.per} setPer={(per) => setNext((x) => ({ ...x, per }))} total={next.total} setTotal={(total) => setNext((x) => ({ ...x, total }))} />
+          <Settings per={next.per} setPer={(per) => setNext((x) => ({ ...x, per }))} total={next.total} setTotal={(total) => setNext((x) => ({ ...x, total }))} lightning={next.lightning} setLightning={(lightning) => setNext((x) => ({ ...x, lightning }))} />
           <div className="actions">
             <button className="btn ghost" onClick={() => setNext(null)}>Cancel</button>
             <button className="btn primary" disabled={busy} data-testid="confirm-new-game"
-              onClick={async () => { const r = await act({ action: 'newRound', per: next.per, total: next.total }, status === 'lobby' ? 'Timing saved.' : 'New game ready. Press Start game.'); if (r) setNext(null) }}>{status === 'lobby' ? 'Save' : 'Start new game'}</button>
+              onClick={async () => { const r = await act({ action: 'newRound', per: next.per, total: next.total, lightning: next.lightning }, status === 'lobby' ? 'Timing saved.' : 'New game ready. Press Start game.'); if (r) setNext(null) }}>{status === 'lobby' ? 'Save' : 'Start new game'}</button>
           </div>
         </Modal>
       )}

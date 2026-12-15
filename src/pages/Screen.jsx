@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { PLACES, mmss } from '../../lib/wingo.js'
+import { LIGHTNING, PLACES, gameLength, mmss } from '../../lib/wingo.js'
 import { playerLink, useRoom } from '../api.js'
-import { Chip, Confetti, Dealt, Grid, Spinner, TimerBar, ding, speak, useChange, useClock } from '../ui.jsx'
+import { Chip, Confetti, Dealt, Grid, Spinner, TimerBar, ding, leaderOf, speak, useChange, useClock, useLightningSounds, useShoutouts } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 /** The big screen to share on Zoom or a projector. Read-only: anyone with the link sees the same. */
@@ -11,6 +11,11 @@ export default function Screen({ code }) {
   const [voice, setVoice] = useState(false)
   const [tut, setTut] = useState(false)
   const ck = useClock(room)
+  const shouts = useShoutouts(room, 7000)
+  const leader = leaderOf(room)
+  useLightningSounds(ck, room?.status === 'playing')
+  useChange(ck.lightning, (z) => { if (z && voice && !ck.over) speak('Lightning round! The last five numbers come fast.') })
+  useChange(shouts[0]?.key, () => { if (shouts[0]) ding('call') })
 
   useChange(room?.current?.n, (n) => { if (n && voice) speak(room.current.num) })
   useChange(room?.status, (s) => { if (s === 'ended') ding('win') })
@@ -45,7 +50,7 @@ export default function Screen({ code }) {
           </div>
         </div>
         <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in{room.locked ? ' · 🔒 room locked' : ''}</div>
-        <div className="muted" style={big}>{room.total} numbers · {room.per / 1000} seconds each · about {mmss(room.per * room.total)}</div>
+        <div className="muted" style={big}>{room.total} numbers · {room.per / 1000} seconds each{room.lightning ? ` · ⚡ last ${LIGHTNING} in ${room.fast / 1000} s` : ''} · about {mmss(gameLength(room.per, room.total, room.lightning))}</div>
         <div className="lobby-names">{live.slice(-40).map((p) => <span key={p.id}>{p.name}</span>)}</div>
         <div className="row" style={{ position: 'fixed', bottom: 16, right: 16 }}>
           <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ Play how-to video</button>
@@ -81,8 +86,11 @@ export default function Screen({ code }) {
 
   const cur = room.current
   return (
-    <div className="screen">
+    <div className={`screen ${ck.lightning ? 'zapmode' : ''}`}>
       {offline && <div className="banner">Reconnecting…</div>}
+      <div className="shouts" data-testid="screen-shouts">
+        {shouts.slice(0, 3).map((x) => <div key={x.key} className="shout">🔥 <b>{x.name}</b> finished {x.what}! <span className="pill">{x.lines} {x.lines === 1 ? "point" : "points"}</span></div>)}
+      </div>
       <div className="top">
         <div className="grow col" style={{ gap: 2 }}>
           <span className="title display">🧩 {room.title}</span>
@@ -101,11 +109,12 @@ export default function Screen({ code }) {
       <div className="main">
         <div className="stage">
           {room.perfect && <div className="claiming">🏆 {room.perfect.name} filled the whole grid! Last number…</div>}
+          {ck.lightning && <div className="zap-banner" data-testid="screen-lightning">⚡ LIGHTNING ROUND · {room.endN - cur.n + 1} left · {room.fast / 1000} s each</div>}
           {cur ? (
             <>
               <div className="muted" style={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', fontSize: 'clamp(0.9rem, 1.3vw, 1.6rem)' }}>Number {cur.n} of {room.total}</div>
               <Chip key={cur.n} n={cur.num} size={0} className="bigball pop" data-testid="screen-current" />
-              <div style={{ width: '70%' }}><TimerBar left={ck.left} per={room.per} paused={ck.paused} /></div>
+              <div style={{ width: '70%' }}><TimerBar left={ck.left} per={ck.len || room.per} paused={ck.paused} lightning={ck.lightning} /></div>
               <div className="saying mono">{ck.paused ? '⏸ Paused' : `${Math.ceil(ck.left / 1000)} seconds to place it`}</div>
             </>
           ) : <div className="saying">Get ready…</div>}
@@ -113,7 +122,7 @@ export default function Screen({ code }) {
         </div>
         <div className="col" style={{ gap: '1.5vh' }}>
           <div className="card fillcard" style={{ padding: '1.5vh 1.2vw' }}>
-            <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>Leaderboard</h2>
+            <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>Leaderboard{leader ? <span className="muted" style={{ fontSize: '0.6em', marginLeft: 10 }}>👑 {leader.name} leads</span> : null}</h2>
             <ol className="list board-list inner-scroll" data-testid="screen-board">
               {table.slice(0, 10).map((r) => (
                 <li key={r.id}>

@@ -11,6 +11,8 @@ A stand-alone number-placing game for office events. No sign-up: players type th
 - **Each full row or column is 1 point** (10 at most).
 - When the timer runs out (30 numbers by default): **most points wins the 🏠 Full House (1st)**, then 🥈 2nd and 🥉 3rd. On equal points, whoever got there first (by the shared timer) is ahead.
 - If someone fills the whole grid, the game ends when that number's time is up (anyone else who finishes on it still counts).
+- **⚡ Lightning round** (on by default): the last 5 numbers come about twice as fast (8 s when the rest are 15 s), with a ticking sound in the last 3 seconds and a red timer.
+- **🔥 Shout-outs:** the moment anyone finishes a row or column, the big screen (and the admin page) pops "Priya finished Row 2!". Phones get a 👑 pop-up when someone takes the lead.
 
 Numbers go from 1 to 60. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 20 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan.
 
@@ -55,7 +57,7 @@ The game runs on the server's clock, so it keeps going even if the admin tab is 
 
 ```bash
 npm install
-npm test                     # rules and server tests, 31 red-team checks, 20 edge cases
+npm test                     # rules and server tests, 31 red-team checks, 27 edge cases
 npm run demo                 # simulated games
 npm run build && npm start   # http://localhost:8787 with an in-memory store
 ```

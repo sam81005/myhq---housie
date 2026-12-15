@@ -1,48 +1,67 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ballColor, speakText } from '../lib/game.js'
+import { clock } from '../lib/wingo.js'
+import { canPlace, lines, numColor } from '../lib/wingo.js'
 
-export function Ball({ n, size = 48, className = '', style }) {
+export function Chip({ n, size = 56, className = '', style, ...rest }) {
   return (
-    <span className={`ball ${className}`} style={{ '--ball': ballColor(n), width: size, height: size, fontSize: size * 0.45, ...style }}>
+    <span className={`chip ${className}`} style={{ '--chip': numColor(n), ...(size ? { width: size, height: size, fontSize: size * 0.46 } : {}), ...style }} {...rest}>
       {n}
     </span>
   )
 }
 
-/** A Housie ticket on paper: 3 rows × 9 columns. Called numbers glow; marked ones get a dauber stamp. */
-export function Ticket({ ticket, called, marks, onTap, targets, small }) {
+/**
+ * A Wingo grid. cells: 25 numbers (0 = empty). start: the shared starting grid (shown as fixed).
+ * hand: the number being placed, so boxes where it can go light up. mine: the box holding the
+ * current number (it can still move). bad: a box to shake red. finger: a box to point at (tutorial).
+ */
+export function Grid({ cells, start, hand, mine = -1, bad = -1, finger = -1, onCell, onCellDown, small, glow, testid = 'grid' }) {
+  const done = lines(cells)
+  const ok = hand ? cells.map((_, i) => canPlace(cells, i, hand)) : []
   return (
-    <div className={`ticket ${small ? 'small' : ''}`} role="grid" aria-label="Ticket" data-testid="ticket">
-      <div className="grid">
-        {ticket.map((n, i) =>
-          n === 0 ? <span key={i} className="blank" aria-hidden /> : (
-            <button
-              key={i}
-              type="button"
-              data-num={n}
-              className={`num ${called.has(n) && !marks?.has(n) ? 'called' : ''} ${targets?.has(n) && !called.has(n) ? 'target' : ''}`}
-              aria-pressed={!!marks?.has(n)}
-              onClick={() => onTap?.(n)}
-              disabled={!onTap}
-            >
-              {marks?.has(n) && <i className="stamp" style={{ background: ballColor(n) }} aria-hidden />}
-              <span>{n}</span>
-            </button>
-          ),
-        )}
-      </div>
+    <div className={`wgrid ${small ? 'small' : ''}`} data-testid={testid} role="grid" aria-label="Your grid">
+      {cells.map((v, i) => {
+        const r = Math.floor(i / 5)
+        const c = i % 5
+        const inLine = done.rows[r] || done.cols[c]
+        const cls = [
+          'cell',
+          v ? 'filled' : 'empty',
+          start?.[i] ? 'fixed' : '',
+          i === mine ? 'mine' : '',
+          hand && !v ? (ok[i] ? 'can' : 'cannot') : '',
+          inLine ? 'line' : '',
+          i === bad ? 'bad shake' : '',
+          glow?.includes(i) ? 'glow' : '',
+        ].join(' ')
+        return (
+          <button
+            key={i}
+            type="button"
+            className={cls}
+            data-cell={i}
+            data-testid={`cell-${i}`}
+            onClick={onCell ? () => onCell(i) : undefined}
+            onPointerDown={onCellDown ? (e) => onCellDown(e, i) : undefined}
+            disabled={!onCell && !onCellDown}
+            aria-label={v ? `Box ${i + 1}: ${v}` : `Box ${i + 1}: empty`}
+            style={v ? { '--chip': numColor(v) } : undefined}
+          >
+            {v ? <span>{v}</span> : null}
+            {i === finger && <i className="finger" aria-hidden>👆</i>}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-export function Board({ calls, testid, fill }) {
-  const called = useMemo(() => new Set(calls), [calls])
-  const last = calls[calls.length - 1]
+/** The numbers dealt so far, newest last. */
+export function Dealt({ calls, max = 40 }) {
+  const shown = calls.slice(-max)
   return (
-    <div className={`board ${fill ? 'fill' : ''}`} data-testid={testid}>
-      {Array.from({ length: 90 }, (_, i) => i + 1).map((n) => (
-        <span key={n} className={called.has(n) ? (n === last ? 'last' : 'on') : ''}>{n}</span>
-      ))}
+    <div className="dealt" data-testid="dealt">
+      {shown.map((n, i) => <Chip key={`${n}-${i}`} n={n} size={30} className={i === shown.length - 1 ? 'last' : ''} />)}
     </div>
   )
 }
@@ -136,12 +155,12 @@ export function CopyButton({ label, url, testid }) {
   )
 }
 
-/** Reads numbers aloud with the browser's voice (works after one tap on the page). */
+/** Reads a number (or any text) aloud with the browser's voice (works after one tap on the page). */
 export function speak(n) {
   try {
     if (!('speechSynthesis' in window)) return
     speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(speakText(n))
+    const u = new SpeechSynthesisUtterance(typeof n === 'number' ? `Number ${n}` : String(n))
     const voice = speechSynthesis.getVoices().find((v) => /en[-_]IN/i.test(v.lang)) || speechSynthesis.getVoices().find((v) => /^en/i.test(v.lang))
     if (voice) u.voice = voice
     u.rate = 0.92
@@ -187,11 +206,39 @@ export function Logo() {
   return (
     <div className="brandbar">
       <img src="/logo.svg" alt="myHQ" onError={(e) => { e.currentTarget.style.display = 'none' }} />
-      <span className="display" style={{ fontWeight: 700 }}>Housie</span>
+      <span className="display" style={{ fontWeight: 700 }}>Wingo</span>
     </div>
   )
 }
 
 export function Spinner({ label = 'Loading…' }) {
   return <div className="page center muted" style={{ paddingTop: '30vh' }}>{label}</div>
+}
+
+// ---------- shared timer ----------
+// Server time minus this phone's time. Answers can be up to a second old (shared through the CDN),
+// which only ever makes the gap look smaller, so we keep the largest gap seen recently.
+let skews = []
+export function noteServerTime(now) {
+  if (!now) return
+  skews = [...skews.slice(-14), now - Date.now()]
+}
+export const serverNow = () => Date.now() + (skews.length ? Math.max(...skews) : 0)
+
+/** Re-renders every `ms` and returns the shared clock for the room. */
+export function useClock(room, ms = 200) {
+  const [, setT] = useState(0)
+  useEffect(() => { const t = setInterval(() => setT((x) => x + 1), ms); return () => clearInterval(t) }, [ms])
+  useEffect(() => { noteServerTime(room?.now) }, [room?.now])
+  return clock(room?.timing, serverNow())
+}
+
+export function TimerBar({ left, per, paused }) {
+  const pct = per ? Math.max(0, Math.min(100, (left / per) * 100)) : 0
+  const urgent = left < 4000 && !paused
+  return (
+    <div className={`timerbar ${urgent ? 'urgent' : ''}`} aria-label={`${Math.ceil(left / 1000)} seconds left`}>
+      <div style={{ width: `${pct}%` }} />
+    </div>
+  )
 }

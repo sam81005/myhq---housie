@@ -1,75 +1,68 @@
-# myHQ Housie
+# myHQ Wingo
 
-A stand-alone Housie (Tambola) game for office events. No sign-up: players type their name and the room code. Built from the Housie Rush game in `myhq-games-platform`, without the platform's login and database.
+A stand-alone number-placing game for office events. No sign-up: players type their name and the room code.
+(This app used to be Housie. That version is saved under the git tag `housie-final`.)
 
-## The three screens
+## How Wingo works
+
+- Everyone gets the **same 5 × 5 grid** with 5 numbers already in (one in every row and column), and the **same numbers**, dealt one at a time on a **shared timer** (15 seconds each by default).
+- Players drag each number into an empty box, or tap a green box. While the number's time runs, they can move it or take it back. When time's up it's locked in.
+- **Each row must go up from left to right, and each column from top to bottom.** Diagonals don't matter. A number can only go where it keeps that order (green boxes show where), and a number that fits nowhere is skipped.
+- **Each full row or column is 1 point** (10 at most).
+- When the timer runs out (30 numbers by default): **most points wins the 🏠 Full House (1st)**, then 🥈 2nd and 🥉 3rd. On equal points, whoever got there first (by the shared timer) is ahead.
+- If someone fills the whole grid, the game ends when that number's time is up (anyone else who finishes on it still counts).
+
+Numbers go from 1 to 60. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 20 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan.
+
+## The screens
 
 | Who | Link | What it does |
 | --- | --- | --- |
-| Host | `/host` | Type the host PIN, pick the prizes, **Create room**. You land on the admin page. |
-| Host | `/admin/ABCD` | Call numbers (or auto-call), check claims, announce winners, remove players, new game, end game. |
-| Big screen | `/screen/ABCD` | Share this on Zoom or the projector. Shows the QR code and room code while people join, then the current number, the 1–90 board, prizes and winner pop-ups. Can read numbers aloud. |
-| Players | `/join/ABCD` (or the home page + code) | Name + room code, then their ticket, auto-marking, and Claim buttons. |
+| Host | `/host` | Host PIN, game name, seconds per number, how many numbers, **Create room**. |
+| Host | `/admin/ABCD` | Start game, pause/resume the timer, deal the next number now, end game, new game. Live leaderboard, anyone's grid, rejoin codes, remove players, lock room. |
+| Big screen | `/screen/ABCD` | Share on Zoom or the TV. QR code and room code while people join, then the current number with the timer, the leaderboard and the starting grid, then the podium. Can read numbers aloud. |
+| Players | `/join/ABCD` | Name + room code, then their grid. Fits one phone screen without scrolling. |
+| Anyone | `/how-to` | A 1½-minute animated sample game with play/pause and optional voice. Also behind **▶ How to play** buttons on the join page, the player screen, the big screen's waiting page and the admin bar. |
 
-## How-to video
+## How to run a game
 
-A 1-minute animated sample game (ticket, numbers being called and marked, an Early Five claim and win, each prize pattern, the rules) with play/pause, a progress bar and optional voice. Open it from **▶ How to play** on the join page and player screen, **▶ Play how-to video** on the big screen's waiting page, or at `/how-to` (good for screen-sharing before the game).
+1. Open `/host`, type the host PIN, pick the timing (15 s × 30 numbers ≈ 7½ minutes is a good start), **Create room**.
+2. Open the **presenter screen** from the admin page and share that window on Zoom (or the TV). Play the how-to video there while people join.
+3. Share the **player link** in the chat, or let people scan the QR code. Press **Lock room** once everyone's in, if you like.
+4. Press **Start game**. Numbers now come on their own every few seconds. **Pause timer** stops it for everyone; **Next number now** skips the wait when everyone has placed it.
+5. The game ends by itself when the last number's time is up (or press **End game**). Every screen shows the podium. **New game** keeps the room code and players and deals a fresh grid.
 
-## How to run a game (Friday)
+The game runs on the server's clock, so it keeps going even if the admin tab is closed. To get back in, open `/host` → "Open a room you already made".
 
-1. Open `/host` on your laptop, type the host PIN, pick prizes, press **Create room**.
-2. On the admin page, copy the **Presenter screen** link and open it in another window. Share that window on Zoom (or put it on the TV).
-3. Share the **Player link** in the chat (or let people scan the QR code on the big screen). Watch names appear.
-4. When everyone's in, press **Start game**. Press **Call next number** each time, or set **Auto-call** (for example every 10 s). Auto-call pauses by itself when someone claims or a winner is being announced.
-5. When a player claims, a pop-up opens on the admin page with their ticket already checked (✓ or ✗). Press **Announce** to make them the winner (everyone sees a winner pop-up with confetti) or **Reject** (that player can't claim that prize again). If two people complete a prize on the same number, the pop-up offers to announce both.
-6. **Players → Ticket** shows anyone's ticket and which prizes it has, with **Award** if someone shouted instead of tapping Claim.
-7. **Remove** takes a player out (they see a "you've been removed" screen). **Add back** undoes it.
-8. **End game & show results** shows the winners on every screen. **New game** keeps the same room code and players and deals everyone a fresh ticket.
+## How it plays (`npm run demo`)
 
-If you close the admin tab, open `/host` → "Open a room you already made" with the room code and PIN. You can also run the admin page on a second laptop that way.
-
-## Prizes
-
-**One prize per player** is on by default (tick box when you create a room or start a new game). Once someone wins, they can't claim another prize and get a "you've already won" note, so more people go home with something. When everyone still playing has a prize, winners may win again, so no prize is ever stuck. In 1,000 demo games with 30 players this gave 6–7 different winners every game and no unwon prizes (`npm run demo`).
-
-Early Five, Top Line, Middle Line, Bottom Line, Four Corners (first and last numbers of the top and bottom rows) and Full House. Untick any you don't want when you create the room or start a new game.
+1,000 simulated games with 30 players (two thirds playing sensibly, one third putting numbers anywhere), 30 numbers each: the winner averages 7–8 points, someone fills the whole grid in about a quarter of games, and the podium almost never ties.
 
 ## Setup (Vercel)
 
-- Import this repo into Vercel (framework: Vite, no settings to change).
-- Add a Redis database: project → **Storage** → **Create Database** → **Upstash for Redis** (free) → connect it to the project. It adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Any Redis with `REDIS_URL` works too.
-- Optional: set `HOST_PIN` in Settings → Environment Variables to change the host PIN (default `myhq2026`), then redeploy.
-- Without a database the app still loads, but rooms live in memory and break across Vercel's servers, so always add Redis before a real game.
+- Import this repo into Vercel (framework: Vite).
+- Add a Redis database: project → **Storage** → **Upstash for Redis** (free) → connect it. It adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` (`REDIS_URL` works too).
+- Set `HOST_PIN` in Settings → Environment Variables (default `myhq2026`), then redeploy.
 
 ## How it works
 
-- `lib/game.js`: rules (tickets, prizes, number calls) shared by the server and screens.
-- `lib/server.js`: every action (create, join, claim, call, decide, remove, …). The server checks each claim against the numbers called and keeps the calling order secret.
-- `lib/store.js`: Upstash Redis / Redis / in-memory.
-- `api/room.js`: the one Vercel Function. The public room view is cached by Vercel's CDN for 1 second, so 100 phones polling every second cost about one database read per second.
-- `src/`: React screens (`pages/Join`, `Player`, `Host`, `Admin`, `Screen`).
-
-Rooms are deleted automatically 3 days after their last change.
+- `lib/wingo.js`: rules shared by the server and screens (placing, lines, the shared timer, ranking, dealing).
+- `lib/server.js`: every action. The server checks each move, keeps future numbers secret and works out the current number from the clock.
+- `lib/store.js`: Upstash Redis / Redis / in-memory. `api/room.js`: the one Vercel Function; the public room view is cached by the CDN for 1 second.
+- `src/`: React screens. Rooms are deleted 3 days after their last change.
 
 ## Local
 
 ```bash
 npm install
-npm test                 # server tests (tickets, claims, removal, 90 calls, new game)
+npm test                     # rules and server tests, 31 red-team checks, 20 edge cases
+npm run demo                 # simulated games
 npm run build && npm start   # http://localhost:8787 with an in-memory store
 ```
 
-## Security and bots (red-team pass, 15 Dec 2026)
+## Security and bots
 
-`npm test` runs `scripts/redteam.mjs`: 27 attacks a troll or bot would try. What protects the game:
-
-- **Vercel's bot check** sits in front of the site and turns away automated browsers.
-- **Join bot traps:** a hidden form field people never see, a minimum fill time, no links/HTML/reserved names ("Host", "Admin"), and only this site's own pages can post.
-- **Lock room** (admin top bar): once everyone's in, no new player can join. Players already in can still reload.
-- **Remove** blocks that name and that phone from coming back. **Add back** undoes it.
-- **Claims are checked by the server:** an incomplete claim is rejected at once (the player sees why, the host gets a small note, no pop-up), and each player gets one claim per prize, so claim spam is impossible.
-- **Host PIN:** 10 wrong guesses from one network lock it out for 15 minutes. The admin page uses a long secret key, not the PIN, so a lockout never kicks out a host who's already in. **Set your own `HOST_PIN`** in Vercel → Settings → Environment Variables, then redeploy, because the default is written in this README.
-- **Rate limits** on joins and requests per network, sized for a whole office on one wifi.
-- **Nothing secret in the public view:** no player keys, admin key, tickets or upcoming numbers.
-- **Security headers:** strict Content-Security-Policy, no framing, no sniffing, HTTPS only.
-- `?selftest=1&pin=…` plays a full game against the live database (needs the host PIN, at most once every 2 minutes).
+- Vercel's bot check in front of the site; join bot traps (hidden field, minimum fill time, no links/HTML/reserved names, same-site posts only); **Lock room**; removed players stay out.
+- Every move is checked by the server: only the current number, only before its time is up (2 s grace), only in a box that keeps the order. Players can't see future numbers or other players' grids.
+- Host PIN: 10 wrong guesses from one network lock it out for 15 minutes; the admin page uses a long secret key. Rate limits per network and per player. Strict security headers.
+- `?selftest=1&pin=…` plays a full game against the live database (host PIN needed, once every 2 minutes).

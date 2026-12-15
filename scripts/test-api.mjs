@@ -1,118 +1,178 @@
-// Server tests with the in-memory store: node scripts/test-api.mjs
+// Server and rules tests with the in-memory store: node scripts/test-api.mjs
 import assert from 'node:assert/strict'
 import { handle } from '../lib/server.js'
-import { makeTicket, validTicket, hasPrize, PRIZES } from '../lib/game.js'
-import { resetMemoryStore } from '../lib/store.js'
+import { CELLS, LINES, canPlace, clock, lines, makeRound, placesFor, rank, validGrid } from '../lib/wingo.js'
+import { getStore, resetMemoryStore } from '../lib/store.js'
 
-for (let i = 0; i < 5000; i++) assert.ok(validTicket(makeTicket()), 'ticket rules')
-console.log('✓ 5000 tickets follow the rules')
+// ---- rules ----
+for (let i = 0; i < 3000; i++) {
+  const { start, order } = makeRound(30)
+  assert.ok(validGrid(start), 'starting grid in order')
+  assert.equal(start.filter(Boolean).length, 5)
+  assert.equal(order.length, 30)
+  assert.equal(new Set(order).size, 30)
+  assert.ok(order.every((x) => !start.includes(x) && x >= 1 && x <= 60))
+}
+console.log('✓ 3000 rounds: starting grids in order, 30 different numbers dealt')
+const g = Array(CELLS).fill(0)
+g[0] = 10; g[2] = 20; g[10] = 30
+assert.ok(canPlace(g, 1, 15) && !canPlace(g, 1, 25) && !canPlace(g, 1, 5), 'row order')
+assert.ok(canPlace(g, 5, 25) && !canPlace(g, 5, 35) && !canPlace(g, 5, 9), 'column order')
+assert.ok(!canPlace(g, 0, 11), 'filled cell refused')
+assert.ok(!canPlace(g, 3, 20), 'same number twice refused')
+assert.ok(canPlace(g, 6, 12), 'diagonals do not matter')
+const full = Array.from({ length: CELLS }, (_, i) => i + 1)
+assert.equal(lines(full).count, LINES)
+assert.ok(validGrid(full))
+console.log('✓ placing rules: rows go up, columns go up, diagonals free')
+const t = { startAt: 1000, per: 10000, total: 3, pausedAt: 0, pausedMs: 0 }
+assert.equal(clock(t, 1000).n, 1)
+assert.equal(clock(t, 10999).n, 1)
+assert.equal(clock(t, 11000).n, 2)
+assert.equal(clock(t, 31000).over, true)
+assert.equal(clock({ ...t, pausedAt: 15000 }, 99999).n, 2, 'paused clock stands still')
+const ranked = rank([{ name: 'A', lines: 3, at: 900 }, { name: 'B', lines: 5, at: 2000 }, { name: 'C', lines: 3, at: 700 }, { name: 'D', lines: 3, at: 700 }, { name: 'E', lines: 0, at: 0 }, { name: 'F', lines: 3, at: 705 }])
+assert.deepEqual(ranked.map((r) => `${r.name}${r.place}`), ['B1', 'C2', 'D2', 'F4', 'A5', 'Enull'], 'on equal points the first to get there is ahead; only an exact tie shares')
+console.log('✓ shared timer and ranking')
 
+// ---- server ----
 resetMemoryStore()
+process.env.WINGO_NO_LIMITS = '1'
 const post = async (b) => handle({ method: 'POST', body: { ms: 5000, ...b } })
-const get = async (q) => (await handle({ method: 'GET', query: q }))
+const get = async (q) => handle({ method: 'GET', query: q })
+const s = getStore()
+const meta = async (code) => JSON.parse(await s.get(`wg:${code}:meta`))
+const setMeta = async (m) => s.set(`wg:${m.code}:meta`, JSON.stringify(m))
 
 let r = await post({ action: 'create', pin: 'nope' })
 assert.equal(r.status, 403)
-r = await post({ action: 'create', pin: 'myhq2026', title: 'Friday Housie' })
+r = await post({ action: 'create', pin: 'myhq2026', title: 'Friday Wingo', per: 20, total: 35 })
 assert.equal(r.status, 200)
 const { code, adminKey: key } = r.body
-console.log('✓ room', code)
+let m = await meta(code)
+assert.equal(m.timing.per, 20000)
+assert.equal(m.timing.total, 35)
+console.log('✓ room', code, 'with 20 s per number and 35 numbers')
 
 const ps = []
-for (const name of ['Asha', 'Ravi', 'Meera', 'Kabir', 'Zoya']) {
+for (const name of ['Asha', 'Ravi', 'Meera', 'Kabir']) {
   r = await post({ action: 'join', code, name })
   assert.equal(r.status, 200, JSON.stringify(r.body))
-  assert.ok(validTicket(r.body.ticket))
+  assert.deepEqual(r.body.grid.cells, m.start, 'everyone starts with the same grid')
   ps.push(r.body)
 }
 r = await post({ action: 'join', code, name: 'asha' })
 assert.equal(r.status, 409, 'duplicate name refused')
-r = await post({ action: 'join', code: 'ZZZZ', name: 'Bob' })
-assert.equal(r.status, 404)
 r = await post({ action: 'join', code, name: 'Asha', pid: ps[0].pid, token: ps[0].token })
 assert.equal(r.body.rejoined, true)
-assert.deepEqual(r.body.ticket, ps[0].ticket, 'same ticket on rejoin')
 console.log('✓ joins, duplicates, rejoin')
 
-// Player can't do host things.
-r = await post({ action: 'call', code, key: 'wrong' })
-assert.equal(r.status, 403)
-r = await post({ action: 'claim', code, pid: ps[0].pid, token: ps[0].token, prize: 'early5' })
-assert.equal(r.status, 409, 'no claims before the first call')
-
-// Public view never leaks the draw order or tokens.
-r = await get({ code })
-assert.equal(r.cache, 1)
-assert.ok(!JSON.stringify(r.body).includes(ps[0].token))
-assert.ok(!('order' in r.body))
-
-// Remove Zoya.
-r = await post({ action: 'remove', code, key, pid: ps[4].pid })
+const [asha, ravi, meera, kabir] = ps
+r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: 0 })
+assert.equal(r.status, 409, 'cannot place before the start')
+r = await post({ action: 'start', code, key: 'wrong' })
+assert.equal(r.status, 403, 'players cannot start')
+r = await post({ action: 'start', code, key })
 assert.equal(r.status, 200)
-r = await post({ action: 'claim', code, pid: ps[4].pid, token: ps[4].token, prize: 'early5' })
-assert.equal(r.status, 403)
-r = await post({ action: 'me', code, pid: ps[4].pid, token: ps[4].token })
-assert.equal(r.body.removed, true)
-console.log('✓ removal')
 
-// Call until Asha has Early Five; Ravi makes a bogus claim first.
-let calls = []
-const called = () => new Set(calls)
-async function callOne() { const x = await post({ action: 'call', code, key }); assert.equal(x.status, 200, JSON.stringify(x.body)); calls.push(x.body.num) }
-await callOne()
-r = await post({ action: 'claim', code, pid: ps[1].pid, token: ps[1].token, prize: 'full' })
-assert.equal(r.body.ok, false)
-assert.equal(r.body.reason, 'incomplete')
-let adm = (await get({ code, key })).body
-assert.equal(adm.claims.find((c) => c.pid === ps[1].pid).status, 'rejected')
-r = await post({ action: 'claim', code, pid: ps[1].pid, token: ps[1].token, prize: 'full' })
-assert.equal(r.body.ok, false, 'rejected claim cannot be retried')
-console.log('✓ bogus claim rejected and locked')
-
-while (!hasPrize(ps[0].ticket, called(), 'early5')) await callOne()
-r = await post({ action: 'claim', code, pid: ps[0].pid, token: ps[0].token, prize: 'early5' })
-const good = r.body.claim
-adm = (await get({ code, key })).body
-assert.equal(adm.claims.find((c) => c.id === good.id).valid, true)
-assert.equal(adm.lastCall.n, calls.length)
-r = await post({ action: 'decide', code, key, prize: 'early5', confirm: [good.id] })
-assert.equal(r.status, 200)
 let pub = (await get({ code })).body
-assert.deepEqual(pub.winners.early5.names, ['Asha'])
-assert.equal(pub.announce.prize, 'early5')
-r = await post({ action: 'claim', code, pid: ps[2].pid, token: ps[2].token, prize: 'early5' })
-assert.equal(r.body.ok, false)
-console.log('✓ valid claim confirmed and announced after', calls.length, 'calls')
+assert.equal(pub.status, 'playing')
+assert.equal(pub.current.n, 1)
+assert.equal(pub.calls.length, 1)
+assert.ok(!('order' in pub), 'future numbers stay secret')
+const num1 = pub.current.num
+const grid = asha.grid.cells
+const spot = placesFor(grid, num1)[0]
+r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: spot })
+assert.equal(r.status, 200, JSON.stringify(r.body))
+assert.equal(r.body.grid.cells[spot], num1)
+const other = placesFor(grid, num1).find((i) => i !== spot)
+if (other != null) {
+  r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: other })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.grid.cells[spot], 0, 'moved, old box empty')
+  assert.equal(r.body.grid.cells[other], num1)
+}
+r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: -1 })
+assert.equal(r.body.grid.cells.includes(num1), false, 'taken back')
+const bad = grid.findIndex((x, i) => !x && !canPlace(grid, i, num1))
+if (bad >= 0) {
+  r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: bad })
+  assert.equal(r.status, 409, 'out-of-order move refused by the server')
+}
+r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 2, cell: 1 })
+assert.equal(r.status, 409, 'cannot place a number not dealt yet')
+r = await post({ action: 'place', code, pid: asha.pid, token: 'stolen', n: 1, cell: spot })
+assert.equal(r.status, 403, 'wrong token refused')
+await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: 1, cell: spot })
+console.log('✓ place, move, take back, wrong order refused, future number refused')
 
-// Manual award after a ticket check.
-r = await post({ action: 'award', code, key, prize: 'top', pid: ps[3].pid })
-assert.equal(r.status, 200)
-pub = (await get({ code })).body
-assert.deepEqual(pub.winners.top.names, ['Kabir'])
+// Time runs out for number 1: just after → grace; well after → locked.
+m = await meta(code)
+m.timing.startAt = Date.now() - m.timing.per - 500 // number 2 started half a second ago
+await setMeta(m)
+r = await post({ action: 'place', code, pid: ravi.pid, token: ravi.token, n: 1, cell: spot })
+assert.equal(r.status, 200, 'a tap within 2 seconds of the lock still counts')
+m.timing.startAt = Date.now() - m.timing.per - 5000
+await setMeta(m)
+r = await post({ action: 'place', code, pid: meera.pid, token: meera.token, n: 1, cell: spot })
+assert.equal(r.status, 409, 'locked after the grace')
+console.log('✓ numbers lock when their time is up (2 s grace)')
 
-// Call all 90.
-while (calls.length < 90) await callOne()
-r = await post({ action: 'call', code, key })
-assert.equal(r.status, 409)
-assert.equal(new Set(calls).size, 90)
-console.log('✓ all 90 numbers called once each')
+// Pause, resume, skip.
+await post({ action: 'pause', code, key })
+const atPause = (await get({ code })).body.current.n
+await new Promise((res) => setTimeout(res, 50))
+assert.equal((await get({ code })).body.current.n, atPause)
+await post({ action: 'resume', code, key })
+r = await post({ action: 'skip', code, key })
+assert.equal(r.body.n, atPause + 1)
+assert.equal((await get({ code })).body.current.n, atPause + 1)
+console.log('✓ pause, resume, deal next number now')
 
-r = await post({ action: 'end', code, key })
+// Play the rest with a simple strategy for every player, skipping ahead each number.
+const cells = {}
+for (const p of ps) cells[p.pid] = (await post({ action: 'me', code, pid: p.pid, token: p.token })).body.grid.cells
+for (;;) {
+  pub = (await get({ code })).body
+  if (pub.status !== 'playing') break
+  const { n, num } = pub.current
+  for (const p of ps) {
+    const opts = placesFor(cells[p.pid], num)
+    if (!opts.length) continue
+    const pick = p === kabir ? opts[opts.length - 1] : opts[0]
+    r = await post({ action: 'place', code, pid: p.pid, token: p.token, n, cell: pick })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    cells[p.pid] = r.body.grid.cells
+  }
+  r = await post({ action: 'skip', code, key })
+  if (r.status !== 200) { await post({ action: 'end', code, key }); break }
+}
 pub = (await get({ code })).body
 assert.equal(pub.status, 'ended')
-r = await post({ action: 'join', code, name: 'Late' })
-assert.equal(r.status, 409)
+for (const p of ps) {
+  assert.ok(validGrid(cells[p.pid]), 'every grid still in order')
+  const row = pub.table.find((x) => x.id === p.pid)
+  assert.equal(row.lines, lines(cells[p.pid]).count, 'score matches the grid')
+}
+assert.ok(pub.table[0].lines >= pub.table[pub.table.length - 1].lines)
+r = await post({ action: 'place', code, pid: asha.pid, token: asha.token, n: pub.total, cell: 0 })
+assert.equal(r.status, 409, 'no moves after the end')
+console.log('✓ full game:', pub.table.map((x) => `${x.name} ${x.lines} (place ${x.place})`).join(', '))
 
-r = await post({ action: 'newRound', code, key, prizes: PRIZES })
+// Admin view, removal, new round.
+const adm = (await get({ code, key })).body
+assert.equal(Object.keys(adm.grids).length, 4)
+await post({ action: 'remove', code, key, pid: kabir.pid })
 pub = (await get({ code })).body
-assert.equal(pub.round, 2); assert.equal(pub.calls.length, 0); assert.deepEqual(pub.winners, {})
-r = await post({ action: 'me', code, pid: ps[0].pid, token: ps[0].token })
-assert.ok(validTicket(r.body.ticket))
-assert.notDeepEqual(r.body.ticket, ps[0].ticket, 'new ticket in a new game')
-r = await post({ action: 'restore', code, key, pid: ps[4].pid })
-r = await post({ action: 'me', code, pid: ps[4].pid, token: ps[4].token })
-assert.equal(r.body.removed, false)
-r = await post({ action: 'adminLogin', code, pin: 'myhq2026' })
-assert.equal(r.body.adminKey, key)
-console.log('✓ end, new game, restore, admin login')
+assert.ok(!pub.table.some((x) => x.id === kabir.pid), 'removed player leaves the scores')
+await post({ action: 'newRound', code, key, per: 10, total: 25 })
+pub = (await get({ code })).body
+assert.equal(pub.status, 'lobby')
+assert.equal(pub.round, 2)
+assert.equal(pub.total, 25)
+assert.ok(pub.table.every((x) => x.lines === 0), 'scores reset')
+r = await post({ action: 'me', code, pid: asha.pid, token: asha.token })
+assert.deepEqual(r.body.grid.cells, pub.start, 'fresh grid for the new game')
+console.log('✓ admin view, removal, new game resets')
 console.log('All server tests passed')

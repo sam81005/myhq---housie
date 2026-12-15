@@ -16,7 +16,7 @@ export async function post(body) {
  * Polls the room. Public view (shared through the CDN) unless an admin key is given.
  * Returns { room, error, offline, refresh }.
  */
-export function useRoom(code, { key, every = 1200, enabled = true } = {}) {
+export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
   const [room, setRoom] = useState(undefined)
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -41,7 +41,7 @@ export function useRoom(code, { key, every = 1200, enabled = true } = {}) {
         else {
           setError('')
           // Ignore an older answer that arrives after a newer one (CDN copies can lag a second).
-          setRoom((prev) => (prev && prev.round === data.round && (prev.lastCall?.n ?? 0) > (data.lastCall?.n ?? 0) ? prev : data))
+          setRoom((prev) => (prev && prev.round === data.round && (prev.now ?? 0) > (data.now ?? 0) ? prev : data))
         }
         fails.current = 0
         setOffline(false)
@@ -62,8 +62,8 @@ export function useRoom(code, { key, every = 1200, enabled = true } = {}) {
   return { room, error, offline, refresh: () => refresh.current() }
 }
 
-export const playerKey = (code) => `housie-player:${code}`
-export const adminKeyFor = (code) => `housie-admin:${code}`
+export const playerKey = (code) => `wingo-player:${code}`
+export const adminKeyFor = (code) => `wingo-admin:${code}`
 export const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } }
 export const save = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)) } catch { /* private mode */ } }
 

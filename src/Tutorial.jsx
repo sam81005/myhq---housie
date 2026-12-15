@@ -1,41 +1,62 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { PRIZE_INFO, nickname, prizeNumbers, validTicket } from '../lib/game.js'
-import { Ball, Confetti, Ticket } from './ui.jsx'
+import { useEffect, useRef, useState } from 'react'
+import { PLACES, canPlace, lines } from '../lib/wingo.js'
+import { Chip, Confetti, Grid, TimerBar } from './ui.jsx'
 
-// A sample ticket that follows the real rules (5 per row, columns 1–9, 10–19 … 80–90).
-const T = [
-  4, 0, 23, 0, 41, 0, 62, 0, 85,
-  0, 12, 0, 35, 0, 50, 0, 77, 90,
-  7, 19, 28, 0, 0, 56, 69, 0, 0,
+// A sample game. The starting grid has one fixed number in every row and column, like the real game.
+const START = [
+  0, 0, 12, 0, 0,
+  6, 0, 0, 0, 0,
+  0, 0, 0, 31, 0,
+  0, 22, 0, 0, 0,
+  0, 0, 0, 0, 58,
 ]
-if (!validTicket(T)) console.warn('tutorial ticket breaks the rules')
 
 /**
- * The "video": a list of scenes, each with a duration. Each scene says what to show; the
- * numbers called so far build up as the video plays.
+ * The "video": scenes with durations. put = [box, number] placed in that scene (it stays for later scenes),
+ * hand = the number being dealt, finger = a box to point at, bad = a box that refuses the number.
  */
 const SCENES = [
-  { ms: 4500, title: 'How to play Housie', say: 'It takes one minute. Here’s a sample game.', show: 'intro' },
-  { ms: 6000, title: 'This is your ticket', say: '15 numbers between 1 and 90, in 3 rows of 5. Everyone gets a different ticket.', show: 'ticket' },
-  { ms: 5000, title: 'The host calls numbers', say: 'One at a time, at random. 23 is on your ticket, so it gets marked. The app marks it for you.', call: 23 },
-  { ms: 4000, title: 'Not on your ticket?', say: '8 isn’t on this ticket, so nothing happens. Just wait for the next number.', call: 8 },
-  { ms: 2600, title: 'Keep listening…', say: '62. Marked!', call: 62 },
-  { ms: 2600, title: 'Keep listening…', say: '12. Marked!', call: 12 },
-  { ms: 2600, title: 'Keep listening…', say: '33. Not on this ticket.', call: 33 },
-  { ms: 2600, title: 'Keep listening…', say: '41. Marked! That’s 4 numbers.', call: 41 },
-  { ms: 4200, title: 'Five numbers!', say: '4 is called. You now have 5 marked numbers: that’s Early Five.', call: 4, glow: 'early5' },
-  { ms: 5200, title: 'Claim it!', say: 'A pop-up tells you the moment you have a prize. Tap Claim before anyone else does.', call: null, glow: 'early5', popup: 'ready' },
-  { ms: 5200, title: 'The host checks your ticket', say: 'If it’s right, everyone sees you win. 🎉', popup: 'winner' },
-  { ms: 3200, title: 'The prizes', say: 'Early Five: any 5 numbers on your ticket.', glow: 'early5', prizes: true },
-  { ms: 3200, title: 'The prizes', say: 'Top Line: all 5 numbers in the top row.', glow: 'top', prizes: true },
-  { ms: 3200, title: 'The prizes', say: 'Middle Line: all 5 in the middle row.', glow: 'middle', prizes: true },
-  { ms: 3200, title: 'The prizes', say: 'Bottom Line: all 5 in the bottom row.', glow: 'bottom', prizes: true },
-  { ms: 3600, title: 'The prizes', say: 'Four Corners: the first and last numbers of the top and bottom rows.', glow: 'corners', prizes: true },
-  { ms: 3600, title: 'The big one', say: 'Full House: all 15 numbers. Usually the last prize of the game.', glow: 'full', prizes: true },
+  { ms: 4200, title: 'How to play Wingo', say: 'It takes one minute. Here’s a sample game.', show: 'intro' },
+  { ms: 6000, title: 'This is your grid', say: 'Everyone gets the same 5 × 5 grid. The 📌 numbers are already in.' },
+  { ms: 7000, title: 'The one rule', say: 'Each row must go up from left to right →, and each column from top to bottom ↓. Diagonals don’t matter.', show: 'arrows' },
+  { ms: 5500, title: 'Numbers come one at a time', say: 'Everyone gets the same number at the same time. The green boxes show where 25 can go.', hand: 25 },
+  { ms: 4800, title: 'Drag it into a box', say: 'Drag it, or tap a green box. You can still move it until its time is up.', put: [12, 25], finger: 12 },
+  { ms: 5200, title: 'Wrong box?', say: '9 can’t go there: 12 is on its left, and rows must go up.', hand: 9, bad: 3, finger: 3 },
+  { ms: 4400, title: 'Try another box', say: 'Left of 12 works: 9 is smaller than 12, and its column is fine too.', put: [1, 9], finger: 1 },
+  { ms: 5200, title: 'Watch the timer', say: 'Each number has a few seconds. When time’s up, it’s locked in and the next number comes.', show: 'timer' },
+  { ms: 2400, title: 'Keep going…', say: '3 goes top-left.', put: [0, 3], finger: 0 },
+  { ms: 2400, title: 'Keep going…', say: '17 fits after 12.', put: [3, 17], finger: 3 },
+  { ms: 4800, title: 'A full row! +1 point', say: '21 finishes the top row: 3, 9, 12, 17, 21. Every full row is 1 point.', put: [4, 21], finger: 4, cheer: true },
+  { ms: 2300, title: 'Keep going…', say: '10 goes under 6.', put: [10, 10], finger: 10 },
+  { ms: 2300, title: 'Keep going…', say: '14 next.', put: [15, 14], finger: 15 },
+  { ms: 4800, title: 'A full column! +1 point', say: '20 finishes the first column. Columns count too: that’s 2 points.', put: [20, 20], finger: 20, cheer: true },
+  { ms: 5600, title: 'No box fits?', say: '5 is too small for every empty box, because the top row and first column are already full. No green box means it’s skipped. That’s fine.', hand: 5, noFit: true },
+  { ms: 5200, title: 'Tip: leave room', say: 'Put small numbers near the top-left and big ones near the bottom-right, so later numbers still fit.', show: 'tip' },
+  { ms: 7000, title: 'When time runs out', say: 'podium', show: 'podium' },
   { ms: 6500, title: 'Good to know', say: 'rules', show: 'rules' },
   { ms: 5000, title: 'Ready?', say: 'Type your name and the room code from your host. Good luck!', show: 'outro' },
 ]
 const TOTAL = SCENES.reduce((a, s) => a + s.ms, 0)
+
+// Build the grid for each scene, and check the sample follows the rules.
+const GRIDS = []
+{
+  let g = START.slice()
+  for (const s of SCENES) {
+    if (s.put) {
+      if (!canPlace(g, s.put[0], s.put[1])) console.warn('tutorial move breaks the rules', s.put)
+      g = g.slice(); g[s.put[0]] = s.put[1]
+    }
+    if (s.bad != null && canPlace(g, s.bad, s.hand)) console.warn('tutorial "wrong box" is actually allowed')
+    if (s.noFit && g.some((_, i) => canPlace(g, i, s.hand))) console.warn('tutorial "no box fits" number fits')
+    GRIDS.push(g)
+  }
+}
+
+const SPOKEN = {
+  podium: 'When the timer runs out, most points wins the Full House, first place. Then second and third. Tied on points? Whoever got there first is ahead, so be quick.',
+  rules: 'Everyone gets the same numbers. One point per full row or column, ten at most. Fill the whole grid and the game ends after that number. Keep this page open.',
+}
 
 export default function Tutorial({ onClose, big }) {
   const [t, setT] = useState(0)
@@ -60,25 +81,18 @@ export default function Tutorial({ onClose, big }) {
     return () => removeEventListener('keydown', k)
   }, [onClose])
 
-  // Which scene are we in, and what has been called so far?
   let acc = 0
   let idx = 0
   for (; idx < SCENES.length - 1; idx++) { if (t < acc + SCENES[idx].ms) break; acc += SCENES[idx].ms }
   const scene = SCENES[idx]
   const sceneT = t - acc
-  const calls = useMemo(() => SCENES.slice(0, idx + 1).map((s) => s.call).filter(Boolean), [idx])
-  const called = useMemo(() => new Set(calls), [calls])
-  const marks = useMemo(() => new Set(T.filter((n) => n && called.has(n))), [called])
-  const lastCall = scene.call || null
-  const glowSet = scene.glow ? new Set(prizeNumbers(T, scene.glow)) : null
-  const showMarks = scene.prizes ? new Set(prizeNumbers(T, scene.glow)) : marks
+  const cells = GRIDS[idx]
+  const points = lines(cells).count
 
-  // Read the captions aloud when the viewer turns the voice on.
   useEffect(() => {
     if (!voice || !playing || !('speechSynthesis' in window)) return
-    const text = scene.say === 'rules' ? 'Claim only when your prize is complete. A wrong claim can’t be retried. The first correct claim wins. One prize per player.' : scene.say.replace(/🎉/g, '')
     speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(text)
+    const u = new SpeechSynthesisUtterance(SPOKEN[scene.say] || `${scene.title}. ${scene.say}`)
     u.rate = 1.02
     speechSynthesis.speak(u)
   }, [idx, voice, playing]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,12 +102,12 @@ export default function Tutorial({ onClose, big }) {
   const jump = (dir) => {
     let a = 0
     const starts = SCENES.map((s) => { const x = a; a += s.ms; return x })
-    const target = Math.max(0, Math.min(SCENES.length - 1, idx + dir))
-    setT(starts[target] + 1)
+    setT(starts[Math.max(0, Math.min(SCENES.length - 1, idx + dir))] + 1)
   }
+  const gridShown = !['intro', 'podium', 'rules', 'outro'].includes(scene.show)
 
   return (
-    <div className={`tut ${big ? 'big' : ''}`} role="dialog" aria-modal="true" aria-label="How to play Housie" data-testid="tutorial">
+    <div className={`tut ${big ? 'big' : ''}`} role="dialog" aria-modal="true" aria-label="How to play Wingo" data-testid="tutorial">
       <div className="tut-frame">
         <div className="tut-head">
           <span className="pill">▶ How to play · sample game</span>
@@ -107,16 +121,58 @@ export default function Tutorial({ onClose, big }) {
 
           {scene.show === 'intro' && (
             <div className="col center tut-pop" style={{ alignItems: 'center' }}>
-              <div style={{ fontSize: big ? '9rem' : '5rem' }}>🎟️</div>
-              <div className="row" style={{ justifyContent: 'center' }}>{[23, 62, 41, 4, 85].map((n, i) => <Ball key={n} n={n} size={big ? 70 : 44} className="roll-in" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>
+              <div style={{ fontSize: big ? '9rem' : '5rem' }}>🧩</div>
+              <div className="row" style={{ justifyContent: 'center' }}>{[3, 12, 25, 41, 58].map((n, i) => <Chip key={n} n={n} size={big ? 70 : 44} className="roll-in" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>
+            </div>
+          )}
+
+          {gridShown && (
+            <>
+              <div className="tut-callrow">
+                {scene.hand ? (
+                  <>
+                    <Chip key={`h${idx}`} n={scene.hand} size={big ? 110 : 66} className="hand pop" />
+                    <div className="small" style={{ fontWeight: 700 }}>{scene.noFit ? 'No green box: it’s skipped.' : 'Your number'}</div>
+                  </>
+                ) : scene.show === 'timer' ? (
+                  <div className="col grow" style={{ gap: 6, maxWidth: 340 }}>
+                    <div className="row between small"><b>Number 3 of 30</b><span className="mono">{Math.max(0, 15 - Math.floor(sceneT / 350))} s</span></div>
+                    <TimerBar left={Math.max(0, 15000 - sceneT * 2.9)} per={15000} />
+                  </div>
+                ) : (
+                  <div className="row" style={{ gap: 8 }}>
+                    <span className="pill good">⭐ {points} {points === 1 ? 'point' : 'points'}</span>
+                    {scene.show === 'arrows' && <span className="pill">Rows → · Columns ↓</span>}
+                  </div>
+                )}
+              </div>
+              <div className={`tut-grid ${scene.show === 'arrows' ? 'arrows' : ''}`}>
+                {scene.show === 'tip'
+                  ? <div className="tip-map"><span>small</span><span>big</span></div>
+                  : null}
+                <Grid cells={cells} start={START} hand={scene.hand} bad={scene.bad ?? -1} finger={sceneT > 600 ? scene.finger ?? -1 : -1} testid="tut-grid" />
+              </div>
+              {scene.cheer && sceneT > 500 && <Confetti count={40} />}
+              <div className="tut-say">{scene.say}</div>
+            </>
+          )}
+
+          {scene.show === 'podium' && (
+            <div className="col tut-pop" style={{ gap: 10 }}>
+              {[[1, 'Priya', 7], [2, 'Arjun', 6], [3, 'Sneha', 6]].map(([pl, name, pts], i) => (
+                <div key={pl} className="row" style={{ background: 'rgb(255 255 255 / 0.06)', border: `2px solid ${PLACES[pl].color}`, borderRadius: 16, padding: '10px 14px', animation: `drop 0.4s ${i * 0.5}s both`, fontSize: big ? '1.7rem' : '1.05rem' }}>
+                  <span>{PLACES[pl].emoji}</span><b className="grow">{PLACES[pl].name}</b><span>{name}</span><span className="pill">{pts} pts</span>
+                </div>
+              ))}
+              <div className="tut-say">Most points wins the 🏠 Full House. Then 🥈 2nd and 🥉 3rd. Tied on points? Whoever got there first is ahead, so be quick. (Arjun reached 6 points before Sneha.)</div>
             </div>
           )}
 
           {scene.show === 'rules' && (
             <ul className="tut-rules">
-              <li>✋ <b>Claim only when it’s complete.</b> A wrong claim can’t be retried for that prize.</li>
-              <li>⚡ <b>First correct claim wins.</b> Complete it on the same number as someone else? You share it.</li>
-              <li>🏆 <b>One prize per player,</b> so more people win.</li>
+              <li>👯 <b>Same numbers for everyone,</b> in the same order. Your choices make the difference.</li>
+              <li>⭐ <b>1 point per full row or column,</b> 10 at most.</li>
+              <li>🏆 <b>Fill the whole grid</b> and the game ends after that number.</li>
               <li>📱 <b>Keep this page open.</b> Lost your phone? The host can move you to a new one.</li>
             </ul>
           )}
@@ -126,54 +182,6 @@ export default function Tutorial({ onClose, big }) {
               <div style={{ fontSize: big ? '8rem' : '4.5rem' }}>🎉</div>
               <div className="tut-say">{scene.say}</div>
               <button className="btn primary big" onClick={onClose || restart}>{onClose ? 'Got it, let’s play' : 'Watch again'}</button>
-            </div>
-          )}
-
-          {!['intro', 'rules', 'outro'].includes(scene.show) && (
-            <>
-              <div className="tut-callrow">
-                {lastCall ? (
-                  <>
-                    <Ball key={`b${idx}`} n={lastCall} size={big ? 120 : 72} className="roll-in" />
-                    <div>
-                      <div className="tiny muted" style={{ fontWeight: 800, textTransform: 'uppercase' }}>Number called</div>
-                      <div style={{ fontSize: big ? '3.4rem' : '2rem', fontWeight: 900, lineHeight: 1 }}>{lastCall}</div>
-                      <div className="small muted">{nickname(lastCall)}</div>
-                    </div>
-                  </>
-                ) : scene.prizes ? (
-                  <div className="row wrap" style={{ gap: 6 }}>
-                    {['early5', 'top', 'middle', 'bottom', 'corners', 'full'].map((p) => (
-                      <span key={p} className="pill" style={p === scene.glow ? { background: PRIZE_INFO[p].color, color: '#fff', borderColor: 'transparent', transform: 'scale(1.08)' } : { opacity: 0.6 }}>{PRIZE_INFO[p].emoji} {PRIZE_INFO[p].name}</span>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="muted small">Called so far: {calls.join(', ') || 'none yet'}</div>
-                )}
-              </div>
-              <div className={`tut-ticket ${glowSet ? 'glowing' : ''}`}>
-                <Ticket ticket={T} called={scene.prizes ? new Set(prizeNumbers(T, scene.glow)) : called} marks={showMarks} targets={scene.prizes ? glowSet : undefined} />
-                {scene.show === 'ticket' && <div className="tut-arrow">👆 your ticket</div>}
-              </div>
-              {scene.say && <div className="tut-say">{scene.say}</div>}
-            </>
-          )}
-
-          {scene.popup === 'ready' && (
-            <div className="tut-popup tut-pop">
-              <div style={{ fontSize: '2.4rem' }}>🎉</div>
-              <b style={{ fontSize: '1.2rem' }}>You’ve got Early Five!</b>
-              <button className={`btn big ${sceneT > 2600 ? 'tut-press' : ''}`} style={{ background: PRIZE_INFO.early5.color, color: '#fff' }}>⚡ Claim Early Five</button>
-              {sceneT > 2200 && <span className="tut-finger">👆</span>}
-            </div>
-          )}
-          {scene.popup === 'winner' && (
-            <div className="tut-winner tut-pop">
-              <Confetti count={60} />
-              <div style={{ fontSize: big ? '7rem' : '4rem' }}>⚡</div>
-              <div style={{ fontWeight: 800, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Early Five</div>
-              <div style={{ fontSize: big ? '4rem' : '2.4rem', fontWeight: 900 }}>Priya wins!</div>
-              <div className="small" style={{ opacity: 0.85 }}>The host checked the ticket and announced it on every screen.</div>
             </div>
           )}
         </div>

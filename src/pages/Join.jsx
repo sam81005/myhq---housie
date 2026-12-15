@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react'
-import { cleanCode } from '../../lib/game.js'
+import { cleanCode } from '../../lib/wingo.js'
 import { load, navigate, playerKey, post, save } from '../api.js'
 import { Logo } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 export default function Join({ initialCode }) {
   const [code, setCode] = useState(cleanCode(initialCode))
-  const [name, setName] = useState(() => { try { return localStorage.getItem('housie-name') || '' } catch { return '' } })
+  const [name, setName] = useState(() => { try { return localStorage.getItem('wingo-name') || '' } catch { return '' } })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const shownAt = useRef(Date.now())
@@ -19,14 +19,14 @@ export default function Join({ initialCode }) {
     e.preventDefault()
     const c = cleanCode(code)
     if (c.length < 4) return setError('Type the 4-letter room code your host shared.')
-    if (name.trim().length < 2) return setError('Type your name so others know who won.')
+    if (name.trim().length < 2) return setError('Type your name so others know who’s winning.')
     setBusy(true)
     setError('')
     try {
       const old = load(playerKey(c))
       const res = await post({ action: 'join', code: c, name, pid: old?.pid, token: old?.token, hp, ms: Date.now() - shownAt.current, moveCode: askCode ? moveCode : undefined })
       save(playerKey(c), { pid: res.pid, token: res.token, name: res.name, fresh: !res.rejoined })
-      try { localStorage.setItem('housie-name', res.name) } catch { /* private mode */ }
+      try { localStorage.setItem('wingo-name', res.name) } catch { /* private mode */ }
       navigate(`/play/${c}`)
     } catch (err) {
       if (err.status === 409 && /rejoin code/.test(err.message)) setAskCode(true)
@@ -39,8 +39,8 @@ export default function Join({ initialCode }) {
     <div className="page" style={{ paddingTop: '6vh' }}>
       <Logo />
       <div className="center col" style={{ gap: 6, margin: '18px 0 6px' }}>
-        <div style={{ fontSize: '3.4rem' }}>🎟️</div>
-        <h1 style={{ fontSize: '2.2rem' }}>Let’s play Housie!</h1>
+        <div style={{ fontSize: '3.4rem' }}>🧩</div>
+        <h1 style={{ fontSize: '2.2rem' }}>Let’s play Wingo!</h1>
         <p className="muted" style={{ margin: 0 }}>Enter your name and the room code from your host.</p>
       </div>
       <form className="card col" onSubmit={join}>
@@ -60,7 +60,7 @@ export default function Join({ initialCode }) {
         {error && <div className="error" role="alert" data-testid="join-error">{error}</div>}
         <button className="btn primary big block" disabled={busy} data-testid="join-btn">{busy ? 'Joining…' : 'Join game'}</button>
       </form>
-      <button className="btn howto-btn block" onClick={() => setTut(true)} data-testid="howto">▶ New to Housie? Watch how to play (1 min)</button>
+      <button className="btn howto-btn block" onClick={() => setTut(true)} data-testid="howto">▶ New to Wingo? Watch how to play (1 min)</button>
       <p className="center tiny muted">No sign-up needed. Keep this page open during the game.</p>
       {tut && <Tutorial onClose={() => setTut(false)} />}
       <p className="center tiny"><a href="/host" onClick={(e) => { e.preventDefault(); navigate('/host') }}>I’m the host</a></p>

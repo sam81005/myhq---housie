@@ -1,13 +1,31 @@
 import { useState } from 'react'
-import { PRIZES, PRIZE_INFO, cleanCode } from '../../lib/game.js'
+import { DEFAULT_PER, DEFAULT_TOTAL, PER_CHOICES, TOTAL_CHOICES, cleanCode, mmss } from '../../lib/wingo.js'
 import { adminKeyFor, navigate, post, save } from '../api.js'
 import { Logo } from '../ui.jsx'
 
+export function Settings({ per, setPer, total, setTotal }) {
+  return (
+    <div className="col" style={{ gap: 10 }}>
+      <label className="field">Seconds per number
+        <select className="input" value={per} onChange={(e) => setPer(Number(e.target.value))} data-testid="set-per">
+          {PER_CHOICES.map((s) => <option key={s} value={s}>{s} seconds{s === DEFAULT_PER ? ' (recommended)' : ''}</option>)}
+        </select>
+      </label>
+      <label className="field">Numbers in the game
+        <select className="input" value={total} onChange={(e) => setTotal(Number(e.target.value))} data-testid="set-total">
+          {TOTAL_CHOICES.map((n) => <option key={n} value={n}>{n} numbers{n === DEFAULT_TOTAL ? ' (recommended)' : ''}</option>)}
+        </select>
+      </label>
+      <p className="small muted" style={{ margin: 0 }}>The game lasts about <strong>{mmss(per * total * 1000)}</strong>. More numbers make full lines easier.</p>
+    </div>
+  )
+}
+
 export default function Host() {
   const [pin, setPin] = useState('')
-  const [title, setTitle] = useState('myHQ Housie')
-  const [prizes, setPrizes] = useState([...PRIZES])
-  const [onePrize, setOnePrize] = useState(true)
+  const [title, setTitle] = useState('myHQ Wingo')
+  const [per, setPer] = useState(DEFAULT_PER)
+  const [total, setTotal] = useState(DEFAULT_TOTAL)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -16,7 +34,7 @@ export default function Host() {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const res = await post({ action: 'create', pin, title, prizes, onePrize })
+      const res = await post({ action: 'create', pin, title, per, total })
       save(adminKeyFor(res.code), res.adminKey)
       navigate(`/admin/${res.code}`)
     } catch (err) { setError(err.message); setBusy(false) }
@@ -35,7 +53,7 @@ export default function Host() {
   return (
     <div className="page" style={{ paddingTop: '3vh', gap: 10 }}>
       <Logo />
-      <h1 style={{ fontSize: '2rem', marginTop: 10 }}>Host a Housie game</h1>
+      <h1 style={{ fontSize: '2rem', marginTop: 10 }}>Host a Wingo game</h1>
       <form className="card col" onSubmit={create}>
         <label className="field">Host PIN
           <input className="input" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Host PIN" autoComplete="off" data-testid="host-pin" />
@@ -43,20 +61,9 @@ export default function Host() {
         <label className="field">Game name (shown on the big screen)
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={24} data-testid="host-title" />
         </label>
-        <div className="col" style={{ gap: 6 }}>
-          <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>Prizes</span>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-          {PRIZES.map((p) => (
-            <label key={p} className="check">
-              <input type="checkbox" checked={prizes.includes(p)} onChange={(e) => setPrizes((a) => (e.target.checked ? PRIZES.filter((x) => x === p || a.includes(x)) : a.filter((x) => x !== p)))} />
-              <span>{PRIZE_INFO[p].emoji} {PRIZE_INFO[p].name}</span>
-            </label>
-          ))}
-          </div>
-        </div>
-        <label className="check"><input type="checkbox" checked={onePrize} onChange={(e) => setOnePrize(e.target.checked)} /> 🏆 One prize per player<span className="tiny muted" style={{ marginLeft: 'auto' }}>more people win</span></label>
+        <Settings per={per} setPer={setPer} total={total} setTotal={setTotal} />
         {error && <div className="error" role="alert" data-testid="host-error">{error}</div>}
-        <button className="btn primary big block" disabled={busy || !pin || !prizes.length} data-testid="host-create">{busy ? 'Creating…' : 'Create room'}</button>
+        <button className="btn primary big block" disabled={busy || !pin} data-testid="host-create">{busy ? 'Creating…' : 'Create room'}</button>
       </form>
 
       <form className="card col" onSubmit={open}>

@@ -1,62 +1,42 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { PRIZE_INFO, ballColor, sayNumber } from '../../lib/game.js'
+import { PLACES, mmss } from '../../lib/wingo.js'
 import { playerLink, useRoom } from '../api.js'
-import { Ball, Board, Confetti, Spinner, ding, speak, useChange } from '../ui.jsx'
+import { Chip, Confetti, Dealt, Grid, Spinner, TimerBar, ding, speak, useChange, useClock } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 /** The big screen to share on Zoom or a projector. Read-only: anyone with the link sees the same. */
 export default function Screen({ code }) {
-  const { room, error, offline } = useRoom(code, { every: 1000 })
+  const { room, error, offline, refresh } = useRoom(code, { every: 1000 })
   const [voice, setVoice] = useState(false)
-  const [celebrate, setCelebrate] = useState(null)
   const [tut, setTut] = useState(false)
+  const ck = useClock(room)
 
-  useChange(room?.lastCall?.n, (n, old) => {
-    if (!n || (old ?? 0) >= n) return
-    if (voice) speak(room.lastCall.num)
-  })
-  useChange(room?.announce?.at, (at) => {
-    if (!at || Date.now() - at > 30000) return
-    setCelebrate(at)
-    ding('win')
-  })
-  useEffect(() => { if (!celebrate) return; const t = setTimeout(() => setCelebrate(null), 11000); return () => clearTimeout(t) }, [celebrate])
-  useEffect(() => { if (!room?.announce) setCelebrate(null) }, [room?.announce])
+  useChange(room?.current?.n, (n) => { if (n && voice) speak(room.current.num) })
+  useChange(room?.status, (s) => { if (s === 'ended') ding('win') })
+  useChange(ck.n, (n) => { if (room?.current && n > room.current.n) refresh() })
 
-  const calls = useMemo(() => room?.calls ?? [], [room?.calls])
   if (room === undefined) return <Spinner />
   if (!room) return <div className="page center" style={{ paddingTop: '30vh' }}><h2>Room not found</h2><p className="muted">{error}</p></div>
 
   const live = room.players.filter((p) => !p.removed)
-  const winners = room.winners ?? {}
-  const pending = room.claims.filter((c) => c.status === 'pending')
   const link = playerLink(room.code)
   const shortLink = link.replace(/^https?:\/\//, '')
-
-  const joinBox = (
-    <div className="joinbox">
-      <div style={{ background: '#fff', padding: 6, borderRadius: 10, lineHeight: 0 }}><QRCodeSVG value={link} size={88} /></div>
-      <div className="col" style={{ gap: 2 }}>
-        <span className="muted" style={{ fontWeight: 700, fontSize: 'clamp(0.8rem, 1vw, 1.2rem)' }}>Join at {shortLink.replace(/\/join\/.*/, '')}</span>
-        <span className="code" data-testid="screen-code">{room.code}</span>
-      </div>
-    </div>
-  )
+  const big = { fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', fontWeight: 700 }
 
   const voiceBtn = (
-    <button className="btn sm ghost" onClick={() => { const v = !voice; setVoice(v); if (v && room.lastCall) speak(room.lastCall.num) }} title="Read numbers aloud through this computer's speakers">
+    <button className="btn sm ghost" onClick={() => { const v = !voice; setVoice(v); if (v && room.current) speak(room.current.num) }} title="Read numbers aloud through this computer's speakers">
       {voice ? '🔊 Voice on' : '🔈 Read numbers aloud'}
     </button>
   )
 
-  if (room.status === 'lobby' && !room.lastCall) {
+  if (room.status === 'lobby') {
     return (
       <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
         {offline && <div className="banner">Reconnecting…</div>}
-        <div style={{ fontSize: 'clamp(3rem, 7vw, 8rem)' }}>🎟️</div>
+        <div style={{ fontSize: 'clamp(3rem, 7vw, 8rem)' }}>🧩</div>
         <h1 style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>{room.title}</h1>
-        <p className="muted" style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', margin: 0 }}>Scan the code or open the link, type your name and this room code:</p>
+        <p className="muted" style={{ ...big, margin: 0 }}>Scan the code or open the link, type your name and this room code:</p>
         <div className="row" style={{ gap: '3vw' }}>
           <div style={{ background: '#fff', padding: 14, borderRadius: 18, lineHeight: 0 }}><QRCodeSVG value={link} size={220} /></div>
           <div className="col" style={{ gap: 8 }}>
@@ -65,7 +45,7 @@ export default function Screen({ code }) {
           </div>
         </div>
         <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in{room.locked ? ' · 🔒 room locked' : ''}</div>
-        {room.onePrize && <div className="muted" style={{ fontSize: 'clamp(1rem, 1.5vw, 1.8rem)', fontWeight: 700 }}>🏆 One prize per player</div>}
+        <div className="muted" style={big}>{room.total} numbers · {room.per / 1000} seconds each · about {mmss(room.per * room.total)}</div>
         <div className="lobby-names">{live.slice(-40).map((p) => <span key={p.id}>{p.name}</span>)}</div>
         <div className="row" style={{ position: 'fixed', bottom: 16, right: 16 }}>
           <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ Play how-to video</button>
@@ -76,74 +56,84 @@ export default function Screen({ code }) {
     )
   }
 
+  const table = room.table || []
   if (room.status === 'ended') {
+    const podium = [1, 2, 3].map((pl) => ({ pl, rows: table.filter((r) => r.place === pl) })).filter((x) => x.rows.length)
     return (
       <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }} data-testid="screen-results">
         <Confetti count={120} />
         <div style={{ fontSize: 'clamp(3rem, 6vw, 7rem)' }}>🏆</div>
         <h1 style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>{room.title} winners</h1>
         <div className="col" style={{ width: 'min(1100px, 90vw)', gap: '1.2vh' }}>
-          {room.prizes.map((p) => (
-            <div key={p} className="row" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 18, padding: '1.4vh 2vw', fontSize: 'clamp(1.2rem, 2.2vw, 2.8rem)' }}>
-              <span>{PRIZE_INFO[p].emoji}</span>
-              <span className="grow" style={{ textAlign: 'left', fontWeight: 700 }}>{PRIZE_INFO[p].name}</span>
-              <b style={{ color: winners[p] ? 'var(--accent)' : 'var(--muted)' }}>{winners[p] ? winners[p].names.join(' & ') : 'Not won'}</b>
+          {podium.map(({ pl, rows }) => (
+            <div key={pl} className="row" style={{ background: 'var(--surface)', border: `2px solid ${PLACES[pl].color}`, borderRadius: 18, padding: '1.4vh 2vw', fontSize: 'clamp(1.2rem, 2.4vw, 3rem)' }}>
+              <span>{PLACES[pl].emoji}</span>
+              <span style={{ textAlign: 'left', fontWeight: 700, minWidth: '22vw' }}>{PLACES[pl].name}</span>
+              <b className="grow" style={{ color: 'var(--accent)', textAlign: 'left' }}>{rows.map((r) => r.name).join(' & ')}</b>
+              <span className="pill" style={{ fontSize: 'clamp(1rem, 1.6vw, 2rem)' }}>{rows[0].lines} points</span>
             </div>
           ))}
+          {!podium.length && <div style={big}>Nobody finished a row or column this time.</div>}
         </div>
       </div>
     )
   }
 
-  const announce = room.announce
+  const cur = room.current
   return (
     <div className="screen">
       {offline && <div className="banner">Reconnecting…</div>}
       <div className="top">
         <div className="grow col" style={{ gap: 2 }}>
-          <span className="title display">🎟️ {room.title}</span>
-          <span className="muted" style={{ fontSize: 'clamp(0.9rem, 1.2vw, 1.5rem)', fontWeight: 700 }}>Game {room.round} · 👥 {live.length} players · {calls.length}/90 called</span>
+          <span className="title display">🧩 {room.title}</span>
+          <span className="muted" style={{ fontSize: 'clamp(0.9rem, 1.2vw, 1.5rem)', fontWeight: 700 }}>Game {room.round} · 👥 {live.length} players · game ends in {mmss(ck.gameLeft)}</span>
         </div>
         {voiceBtn}
-        {joinBox}
-      </div>
-
-      <div className="main">
-        <div className="stage">
-          {pending.length > 0 && !celebrate && (
-            <div className="claiming" data-testid="screen-claiming">🔔 {pending[0].name} is claiming {PRIZE_INFO[pending[0].prize].name}… checking!</div>
-          )}
-          {room.lastCall ? (
-            <>
-              <div className="muted" style={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', fontSize: 'clamp(0.9rem, 1.3vw, 1.6rem)' }}>Call #{room.lastCall.n}</div>
-              <span key={room.lastCall.n} className="ball bigball roll-in" style={{ '--ball': ballColor(room.lastCall.num) }} data-testid="screen-number">{room.lastCall.num}</span>
-              <div className="saying">{sayNumber(room.lastCall.num)}</div>
-              <div className="recent">{calls.slice(-6, -1).reverse().map((n) => <Ball key={n} n={n} size={56} />)}</div>
-            </>
-          ) : <div className="saying muted">Get ready…</div>}
-        </div>
-        <div className="col" style={{ gap: '2vh', minHeight: 0 }}>
-          <div className="card" style={{ padding: '1.5vh', flex: 1, minHeight: 0, display: 'flex' }}><Board calls={calls} testid="screen-board" fill /></div>
-          <div className="prizebar" data-testid="screen-prizes">
-            {room.prizes.map((p) => (
-              <div key={p} className={`p ${winners[p] ? 'won' : ''}`}>
-                <div style={{ fontWeight: 800 }}>{PRIZE_INFO[p].emoji} {PRIZE_INFO[p].name}</div>
-                <div className={winners[p] ? '' : 'muted'} style={{ fontWeight: winners[p] ? 800 : 500 }}>{winners[p] ? winners[p].names.join(' & ') : 'Open'}</div>
-              </div>
-            ))}
+        <div className="joinbox">
+          <div style={{ background: '#fff', padding: 6, borderRadius: 10, lineHeight: 0 }}><QRCodeSVG value={link} size={88} /></div>
+          <div className="col" style={{ gap: 2 }}>
+            <span className="muted" style={{ fontWeight: 700, fontSize: 'clamp(0.8rem, 1vw, 1.2rem)' }}>Join at {shortLink.replace(/\/join\/.*/, '')}</span>
+            <span className="code" data-testid="screen-code">{room.code}</span>
           </div>
         </div>
       </div>
 
-      {celebrate && announce && (
-        <div className="splash win" style={{ zIndex: 60 }} data-testid="screen-announce">
-          <Confetti count={140} />
-          <div className="big-emoji">{PRIZE_INFO[announce.prize].emoji}</div>
-          <div className="kicker" style={{ fontSize: 'clamp(1.4rem, 2.6vw, 3.2rem)' }}>{PRIZE_INFO[announce.prize].name}</div>
-          <h1 style={{ fontSize: 'clamp(3rem, 7vw, 8rem)' }}>{announce.names.join(' & ')}</h1>
-          <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 700 }}>🎉 Congratulations! 🎉</div>
+      <div className="main">
+        <div className="stage">
+          {room.perfect && <div className="claiming">🏆 {room.perfect.name} filled the whole grid! Last number…</div>}
+          {cur ? (
+            <>
+              <div className="muted" style={{ fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', fontSize: 'clamp(0.9rem, 1.3vw, 1.6rem)' }}>Number {cur.n} of {room.total}</div>
+              <Chip key={cur.n} n={cur.num} size={0} className="bigball pop" data-testid="screen-current" />
+              <div style={{ width: '70%' }}><TimerBar left={ck.left} per={room.per} paused={ck.paused} /></div>
+              <div className="saying mono">{ck.paused ? '⏸ Paused' : `${Math.ceil(ck.left / 1000)} seconds to place it`}</div>
+            </>
+          ) : <div className="saying">Get ready…</div>}
+          <div style={{ width: '100%' }}><Dealt calls={room.calls.slice(0, -1)} max={24} /></div>
         </div>
-      )}
+        <div className="col" style={{ gap: '1.5vh' }}>
+          <div className="card fillcard" style={{ padding: '1.5vh 1.2vw' }}>
+            <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>Leaderboard</h2>
+            <ol className="list board-list inner-scroll" data-testid="screen-board">
+              {table.slice(0, 10).map((r) => (
+                <li key={r.id}>
+                  <span className="mono" style={{ width: '3.2vw', fontWeight: 900 }}>{r.place && r.place <= 3 ? PLACES[r.place].medal : r.place ? `#${r.place}` : '–'}</span>
+                  <strong className="grow">{r.name}</strong>
+                  <span className="pill">{r.lines} pts</span>
+                </li>
+              ))}
+              {!table.length && <li className="muted">No players yet.</li>}
+            </ol>
+          </div>
+          <div className="rules-strip">
+            <span>Rows go up →</span><span>Columns go up ↓</span><span>1 point per full row or column</span><span>Most points wins 🏠</span>
+          </div>
+          <div className="row" style={{ gap: '1.5vw', alignItems: 'center' }}>
+            <div style={{ width: 'min(22vh, 14vw)' }}><Grid cells={room.start} start={room.start} small testid="screen-start" /></div>
+            <span className="muted" style={{ fontSize: 'clamp(0.9rem, 1.3vw, 1.6rem)', fontWeight: 700, textAlign: 'left' }}>Everyone started with this grid and gets the same numbers.</span>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

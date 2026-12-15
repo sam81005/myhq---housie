@@ -1,73 +1,49 @@
-// Demo games through the real server code (memory store): node scripts/demo.mjs [players] [games]
-// Players claim the moment a prize is complete on their ticket (the "claim now" pop-up), like an
-// attentive office crowd. The host announces every valid claim; ties on the same call are shared.
-import { handle } from '../lib/server.js'
-import { resetMemoryStore } from '../lib/store.js'
-import { PRIZES, PRIZE_INFO, hasPrize } from '../lib/game.js'
+// Plays many Wingo games with simulated players and prints how the points spread:
+// node scripts/demo.mjs [players=30] [games=1000] [numbers=30]
+import { LINES, MAX_NUM, SIZE, lines, makeRound, placesFor, rank } from '../lib/wingo.js'
 
-const PLAYERS = Number(process.argv[2] || 30)
-const GAMES = Number(process.argv[3] || 1000)
-const post = (b) => handle({ method: 'POST', body: { ms: 5000, ...b }, ip: '127.0.0.1' })
-const get = (q) => handle({ method: 'GET', query: q, ip: '127.0.0.1' })
+const [players = 30, games = 1000, total = 30] = process.argv.slice(2).map(Number)
 
-async function playOne() {
-  resetMemoryStore()
-  const { code, adminKey: key } = (await post({ action: 'create', pin: 'myhq2026' })).body
-  const ps = []
-  for (let i = 0; i < PLAYERS; i++) ps.push({ ...(await post({ action: 'join', code, name: `Player ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}` })).body })
-  const called = new Set()
-  const wins = {} // prize -> { n, names }
-  while (called.size < 90 && Object.keys(wins).length < PRIZES.length) {
-    const c = (await post({ action: 'call', code, key })).body
-    called.add(c.num)
-    // Everyone whose ticket just completed an open prize claims it on this call.
-    const claimsNow = {}
-    for (const p of ps) for (const prize of PRIZES) {
-      if (wins[prize] || !hasPrize(p.ticket, called, prize)) continue
-      const r = (await post({ action: 'claim', code, pid: p.pid, token: p.token, prize })).body
-      if (r.ok) (claimsNow[prize] ||= []).push(r.claim.id)
-    }
-    for (const [prize, ids] of Object.entries(claimsNow)) {
-      await post({ action: 'decide', code, key, prize, confirm: ids })
-      const pub = (await get({ code })).body
-      if (pub.winners[prize]) wins[prize] = pub.winners[prize]
-    }
-  }
-  return wins
+// A thoughtful player keeps small numbers top-left and big ones bottom-right, and skips numbers that only fit badly.
+// A careless player drops each number in any box that takes it.
+function thoughtful(cells, x, care) {
+  const opts = placesFor(cells, x)
+  if (!opts.length) return -1
+  const target = ((x - 1) / (MAX_NUM - 1)) * (2 * SIZE - 2)
+  let best = -1
+  let bd = Infinity
+  for (const i of opts) { const d = Math.abs(Math.floor(i / SIZE) + (i % SIZE) - target) + Math.random() * care; if (d < bd) { bd = d; best = i } }
+  return bd > 2.5 ? -1 : best
 }
+const careless = (cells, x) => { const o = placesFor(cells, x); return o.length ? o[Math.floor(Math.random() * o.length)] : -1 }
 
-const stats = { unwon: 0, fhRepeat: 0, fhExpected: 0, games: 0, multi: 0, maxWins: 0, shared: {}, sameCallCombo: 0, perPlayerWins: {}, callAt: {} }
-for (const p of PRIZES) { stats.shared[p] = 0; stats.callAt[p] = [] }
-for (let g = 0; g < GAMES; g++) {
-  const wins = await playOne()
-  stats.games++
-  if (Object.keys(wins).length < PRIZES.length) stats.unwon++
-  const count = {}
-  for (const [prize, w] of Object.entries(wins)) {
-    stats.callAt[prize].push(w.n)
-    if (w.names.length > 1) stats.shared[prize]++
-    for (const n of w.names) count[n] = (count[n] || 0) + 1
-  }
-  if (wins.full) {
-    const earlier = new Set(Object.entries(wins).filter(([p]) => p !== 'full').flatMap(([, w]) => w.names))
-    if (wins.full.names.some((n) => earlier.has(n))) stats.fhRepeat++
-    stats.fhExpected += Math.min(1, earlier.size / PLAYERS)
-  }
-  const top = Math.max(...Object.values(count))
-  if (top > 1) stats.multi++
-  stats.maxWins = Math.max(stats.maxWins, top)
-  for (const v of Object.values(count)) stats.perPlayerWins[v] = (stats.perPlayerWins[v] || 0) + 1
-  // Same person, two prizes on the very same call
-  const byCall = {}
-  for (const w of Object.values(wins)) for (const n of w.names) { const k = `${n}@${w.n}`; byCall[k] = (byCall[k] || 0) + 1 }
-  if (Object.values(byCall).some((v) => v > 1)) stats.sameCallCombo++
+const dist = Array(LINES + 1).fill(0)
+let topSum = 0
+let perfectGames = 0
+let sharedFirst = 0
+let podiumSizes = 0
+for (let g = 0; g < games; g++) {
+  const { start, order } = makeRound(total)
+  const ps = Array.from({ length: players }, (_, i) => ({ name: `P${i}`, cells: start.slice(), lines: 0, n: 0, at: 0, kind: i % 3 === 0 ? 'careless' : 'thoughtful', care: 0.3 + Math.random() }))
+  order.forEach((x, k) => {
+    for (const p of ps) {
+      const i = p.kind === 'careless' ? careless(p.cells, x) : thoughtful(p.cells, x, p.care)
+      if (i < 0) continue
+      p.cells[i] = x
+      const L = lines(p.cells).count
+      if (L !== p.lines) { p.lines = L; p.n = k + 1; p.at = (k + 1) * 15000 + Math.random() * 12000 } // when in that number's 15 s they moved
+    }
+  })
+  const t = rank(ps)
+  for (const p of t) dist[p.lines]++
+  topSum += t[0].lines
+  if (t[0].lines === LINES) perfectGames++
+  if (t.filter((p) => p.place === 1).length > 1) sharedFirst++
+  podiumSizes += t.filter((p) => p.place && p.place <= 3).length
 }
-const pct = (x) => `${Math.round((100 * x) / stats.games)}%`
-const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] }
-console.log(`${stats.games} games, ${PLAYERS} players each`)
-console.log(`Games with a prize left unwon: ${pct(stats.unwon)}`)
-console.log(`Games where someone won 2+ prizes: ${pct(stats.multi)} (most by one person: ${stats.maxWins})`)
-console.log(`Games where one person won 2 prizes on the same number: ${pct(stats.sameCallCombo)}`)
-console.log('Winners by number of prizes:', stats.perPlayerWins)
-console.log(`Full House went to someone who had already won a prize: ${pct(stats.fhRepeat)} (pure luck would give ${pct(stats.fhExpected)})`)
-for (const p of PRIZES) console.log(`${PRIZE_INFO[p].name}: usually won on call #${median(stats.callAt[p])}, shared in ${pct(stats.shared[p])} of games`)
+const n = players * games
+console.log(`${games} games · ${players} players · ${total} numbers`)
+console.log('points  ' + dist.map((_, i) => String(i).padStart(4)).join(''))
+console.log('players ' + dist.map((v) => `${Math.round((100 * v) / n)}%`.padStart(4)).join(''))
+console.log(`winner’s points on average: ${(topSum / games).toFixed(1)} · someone filled the whole grid in ${Math.round((100 * perfectGames) / games)}% of games`)
+console.log(`1st place shared in ${Math.round((100 * sharedFirst) / games)}% of games · ${(podiumSizes / games).toFixed(1)} people on the podium on average`)

@@ -10,6 +10,8 @@ export default function Join({ initialCode }) {
   const [error, setError] = useState('')
   const shownAt = useRef(Date.now())
   const [hp, setHp] = useState('')
+  const [askCode, setAskCode] = useState(false)
+  const [moveCode, setMoveCode] = useState('')
 
   const join = async (e) => {
     e.preventDefault()
@@ -20,11 +22,12 @@ export default function Join({ initialCode }) {
     setError('')
     try {
       const old = load(playerKey(c))
-      const res = await post({ action: 'join', code: c, name, pid: old?.pid, token: old?.token, hp, ms: Date.now() - shownAt.current })
+      const res = await post({ action: 'join', code: c, name, pid: old?.pid, token: old?.token, hp, ms: Date.now() - shownAt.current, moveCode: askCode ? moveCode : undefined })
       save(playerKey(c), { pid: res.pid, token: res.token, name: res.name, fresh: !res.rejoined })
       try { localStorage.setItem('housie-name', res.name) } catch { /* private mode */ }
       navigate(`/play/${c}`)
     } catch (err) {
+      if (err.status === 409 && /rejoin code/.test(err.message)) setAskCode(true)
       setError(err.message)
       setBusy(false)
     }
@@ -45,6 +48,11 @@ export default function Join({ initialCode }) {
         <label className="field">Room code
           <input className="input code" value={code} onChange={(e) => setCode(cleanCode(e.target.value))} maxLength={6} placeholder="ABCD" autoCapitalize="characters" data-testid="join-code" />
         </label>
+        {askCode && (
+          <label className="field">Rejoin code from the host (only if this is you on a new phone)
+            <input className="input code" inputMode="numeric" value={moveCode} onChange={(e) => setMoveCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="1234" data-testid="join-move-code" />
+          </label>
+        )}
         {/* Bot trap: hidden from people, bots fill every field. */}
         <input type="text" name="website" tabIndex={-1} autoComplete="off" value={hp} onChange={(e) => setHp(e.target.value)} aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }} />
         {error && <div className="error" role="alert" data-testid="join-error">{error}</div>}

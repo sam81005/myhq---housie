@@ -76,11 +76,20 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   // Auto-call: keeps calling while nothing needs the host.
   const caller = useRef(callNext)
   caller.current = callNext
+  const nextAt = useRef(null)
   useEffect(() => {
-    if (!autoSeconds || autoBlocked || busy) return
-    const t = setTimeout(() => caller.current(), autoSeconds * 1000)
-    return () => clearTimeout(t)
+    nextAt.current = autoSeconds && !autoBlocked && !busy ? Date.now() + autoSeconds * 1000 : null
   }, [autoSeconds, autoBlocked, busy, calls.length])
+  useEffect(() => {
+    const onTick = () => { if (nextAt.current && Date.now() >= nextAt.current) { nextAt.current = null; caller.current() } }
+    let w
+    try {
+      w = new Worker(new URL('../ticker.js', import.meta.url))
+      w.onmessage = onTick
+    } catch { /* no workers: fall back to a normal timer */ }
+    const t = w ? null : setInterval(onTick, 250)
+    return () => { w?.terminate(); if (t) clearInterval(t) }
+  }, [])
 
   // Pop-ups: someone joined, a claim arrived.
   useChange(room?.players?.map((p) => p.id).join(','), (now, old) => {
@@ -230,6 +239,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
                   <span className={`dot ${!p.removed && (room.seen[p.id] ?? p.joinedAt) > onlineCut ? 'on' : ''}`} />
                   <span className="grow" style={{ fontWeight: 600 }}>{p.name}</span>
                   {!p.removed && <button className="btn sm" onClick={() => setCheckPid(p.id)} data-testid={`check-${p.name}`}>Ticket</button>}
+                  {!p.removed && <button className="btn sm ghost" title="Same person on a new phone or browser: get a one-time rejoin code" onClick={async () => { const r = await act({ action: 'newPhone', pid: p.id }); if (r) setAsk({ kind: 'moveCode', name: r.name, code: r.moveCode }) }} disabled={busy} data-testid={`newphone-${p.name}`}>📱</button>}
                   {p.removed
                     ? <button className="btn sm ghost" onClick={() => act({ action: 'restore', pid: p.id }, `${p.name} can play again`)} disabled={busy}>Add back</button>
                     : <button className="btn sm bad" onClick={() => setAsk({ kind: 'remove', pid: p.id, name: p.name })} disabled={busy} data-testid={`remove-${p.name}`}>Remove</button>}
@@ -279,6 +289,15 @@ function AdminRoom({ code, adminKey, onBadKey }) {
           onYes={async () => { const r = await act({ action: 'award', prize: ask.prize, pid: ask.pid }, `${PRIZE_INFO[ask.prize].name} announced: ${ask.name}`); if (r) ding('win'); setAsk(null) }}>
           Everyone sees the winner pop-up straight away.
         </Confirm>
+      )}
+      {ask?.kind === 'moveCode' && (
+        <Modal onClose={() => setAsk(null)} testid="move-code">
+          <div className="icon">📱</div>
+          <h2>Rejoin code for {ask.name}</h2>
+          <div className="center" style={{ fontSize: '3.4rem', fontWeight: 900, letterSpacing: '0.2em', color: 'var(--accent)' }}>{ask.code}</div>
+          <p className="muted center">Tell {ask.name} to join with the same name and room code, then type this code. They keep their ticket and prizes, and their old phone stops working. The code works once, for 10 minutes.</p>
+          <button className="btn primary block" onClick={() => setAsk(null)}>Done</button>
+        </Modal>
       )}
       {ask?.kind === 'end' && (
         <Confirm icon="🏁" title="End the game?" yes="End & show results" danger busy={busy} onNo={() => setAsk(null)}

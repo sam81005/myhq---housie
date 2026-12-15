@@ -63,6 +63,7 @@ export default function Screen({ code }) {
           </div>
         </div>
         <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in{room.locked ? ' · 🔒 room locked' : ''}</div>
+        {room.onePrize && <div className="muted" style={{ fontSize: 'clamp(1rem, 1.5vw, 1.8rem)', fontWeight: 700 }}>🏆 One prize per player</div>}
         <div className="lobby-names">{live.slice(-40).map((p) => <span key={p.id}>{p.name}</span>)}</div>
         <div style={{ position: 'fixed', bottom: 16, right: 16 }}>{voiceBtn}</div>
       </div>

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { handle } from '../lib/server.js'
 import { getStore, resetMemoryStore } from '../lib/store.js'
-import { rowNumbers, ticketNumbers } from '../lib/game.js'
+import { hasPrize, rowNumbers, ticketNumbers } from '../lib/game.js'
 
 process.env.HOUSIE_NO_LIMITS = '1'
 resetMemoryStore()
@@ -44,18 +44,18 @@ const r1 = (await claim('Asha', 'early5')).body
 const r2 = (await claim('Asha', 'top')).body
 assert.ok(r1.ok && r2.ok)
 await post({ action: 'decide', code, key, prize: 'early5', confirm: [r1.claim.id] })
-await post({ action: 'decide', code, key, prize: 'top', confirm: [r2.claim.id] })
+const topAfter = (await admin()).claims.find((c) => c.id === r2.claim.id)
+const tryTop = await post({ action: 'decide', code, key, prize: 'top', confirm: [r2.claim.id] })
 let pub = (await get({ code })).body
-kase('One player finishes Top Line on call #5, which also makes Early Five', `${pub.winners.early5.names} won Early Five and ${pub.winners.top.names} won Top Line on the same number. Allowed by the rules: a full line always contains 5 numbers`)
+kase('One player finishes Top Line on call #5, which also makes Early Five (one prize per player)', `${pub.winners.early5.names} got Early Five; her Top Line claim closed itself (${topAfter.status}, ${topAfter.why}), announcing it anyway is refused (“${tryTop.body.error}”), and Top Line ${pub.winners.top ? 'was WRONGLY given' : 'stays open for others'}`)
 
 // 3. Four Corners overlaps with the top and bottom lines: Asha already has 2 of her 4 corners
 const ashaCorners = [rowNumbers(P.Asha.ticket, 0)[0], rowNumbers(P.Asha.ticket, 0).at(-1), rowNumbers(P.Asha.ticket, 2)[0], rowNumbers(P.Asha.ticket, 2).at(-1)]
 await rig(ashaCorners.slice(2))
 await callN(2)
 r = (await claim('Asha', 'corners')).body
-await post({ action: 'decide', code, key, prize: 'corners', confirm: [r.claim.id] })
-pub = (await get({ code })).body
-kase('Top Line winner chasing Four Corners', `the top line already gave ${pub.winners.corners.names} 2 of the 4 corners, so only 2 more numbers were needed (won on call #${pub.winners.corners.n})`)
+const awardTry = await post({ action: 'award', code, key, prize: 'corners', pid: P.Asha.pid })
+kase('Asha (already a winner) completes Four Corners too', `her claim is refused (“${r.message}”) and the host can’t award it to her either (“${awardTry.body.error}”), so she gets no pop-up nagging her to claim`)
 
 // 4. Wrong claim: rejected at once, but other prizes stay open for that player
 r = (await claim('Ravi', 'full')).body
@@ -173,5 +173,26 @@ kase('All 90 numbers called', `${new Set(pub.calls).size} different numbers, a 9
 await post({ action: 'newRound', code, key })
 pub = (await get({ code })).body
 kase('New game after a finished one', `round ${pub.round}, ${pub.calls.length} numbers called, ${Object.keys(pub.winners).length} winners, ${pub.claims.length} claims: a clean start with the same room code and players`)
+
+// 17. Small room: once everyone has a prize, winners may win again so no prize is stuck
+{
+  const room = (await post({ action: 'create', pin: 'myhq2026', prizes: ['early5', 'top', 'full'] })).body
+  const a = (await post({ action: 'join', code: room.code, name: 'Solo A' })).body
+  const b = (await post({ action: 'join', code: room.code, name: 'Solo B' })).body
+  const call = async () => { const x = (await post({ action: 'call', code: room.code, key: room.adminKey })).body; called.add(x.num) }
+  const called = new Set()
+  const take = async (pl, prize) => { if (!hasPrize(pl.ticket, called, prize)) return; const x = (await post({ action: 'claim', code: room.code, pid: pl.pid, token: pl.token, prize })).body; if (x.ok) await post({ action: 'decide', code: room.code, key: room.adminKey, prize, confirm: [x.claim.id] }); return x }
+  for (let i = 0; i < 90; i++) {
+    await call()
+    for (const pl of [a, b]) for (const prize of ['early5', 'top', 'full']) await take(pl, prize)
+  }
+  const w = (await get({ code: room.code })).body.winners
+  kase('Room with 2 players and 3 prizes', `all 3 prizes still get won (${['early5', 'top', 'full'].map((p) => `${p}: ${w[p]?.names.join(' & ') ?? 'NOBODY'}`).join(', ')}): after everyone has one prize, winners can win again`)
+}
+
+// 18. Host can switch back to classic rules for a new game
+await post({ action: 'newRound', code, key, onePrize: false })
+pub = (await get({ code })).body
+kase('Host turns off one prize per player for a new game', `onePrize is now ${pub.onePrize}`)
 
 console.log(results.join('\n'))

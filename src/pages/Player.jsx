@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PRIZE_INFO, hasPrize, missingFor, nickname, sayNumber } from '../../lib/game.js'
+import { PRIZE_INFO, hasPrize, missingFor, nickname, onePrizeBlocks, sayNumber } from '../../lib/game.js'
 import { load, navigate, playerKey, post, save, useRoom } from '../api.js'
 import { Ball, Confetti, Confirm, Modal, Spinner, Ticket, buzz, ding, useChange, useToasts } from '../ui.jsx'
 
@@ -100,7 +100,7 @@ export default function Player({ code }) {
     const before = Object.fromEntries((old || '').split(',').filter(Boolean).map((s) => s.split(':')))
     for (const c of myClaims) {
       if (before[c.id] === 'pending' && c.status === 'rejected') { setPopup({ kind: 'rejected', prize: c.prize }); ding('bad'); buzz(200) }
-      if (before[c.id] === 'pending' && c.status === 'late') setPopup({ kind: 'late', prize: c.prize, who: room?.winners?.[c.prize]?.names ?? [] })
+      if (before[c.id] === 'pending' && c.status === 'late') setPopup({ kind: 'late', prize: c.prize, why: c.why, who: room?.winners?.[c.prize]?.names ?? [] })
     }
   })
   useChange((room?.claims ?? []).filter((c) => c.status === 'pending' && c.pid !== myId).map((c) => c.id).join(','), (now, old) => {
@@ -117,7 +117,8 @@ export default function Player({ code }) {
   // "You've got it, claim now!" pop-up the moment a prize is complete on this ticket.
   const notified = useRef(new Set())
   const [sent, setSent] = useState(() => new Set()) // prizes this phone already claimed (the room view can lag a second)
-  const readyKey = (!room || !me?.ticket || me.removed || me.round !== room.round || room.status !== 'playing') ? ''
+  const blockedOne = onePrizeBlocks(room, myId)
+  const readyKey = (!room || !me?.ticket || me.removed || me.round !== room.round || room.status !== 'playing' || blockedOne) ? ''
     : (room.prizes ?? []).filter((p) => !room.winners?.[p] && !myClaims.some((c) => c.prize === p) && !sent.has(`${room.round}:${p}`) && hasPrize(me.ticket, called, p)).join(',')
   useEffect(() => {
     if (!readyKey) return
@@ -214,6 +215,7 @@ export default function Player({ code }) {
         )}
       </div>
 
+      {blockedOne && <div className="pill good" style={{ justifyContent: 'center', padding: '6px 10px' }} data-testid="one-prize-note">🏆 You won {myWins.map((p) => PRIZE_INFO[p].name).join(' & ')}! One prize per player, so cheer the others on.</div>}
       {ticketReady ? <Ticket ticket={me.ticket} called={called} marks={marks} onTap={tap} /> : <Spinner label="Dealing your new ticket…" />}
 
       <label className="row small muted" style={{ justifyContent: 'center', gap: 8 }}>
@@ -230,8 +232,8 @@ export default function Player({ code }) {
           const rejected = mine.find((c) => c.status === 'rejected')
           const ready = ticketReady && hasPrize(me.ticket, called, p)
           const label = w ? (w.pids.includes(myId) ? 'You won it! 🎉' : `Won by ${w.names.join(' & ')}`)
-            : pending ? 'Host is checking…' : rejected ? 'Claim rejected' : ready ? 'Claim now!' : info.rule
-          const disabled = !!w || !!pending || !!rejected || room.status !== 'playing' || !ticketReady
+            : pending ? 'Host is checking…' : rejected ? 'Claim rejected' : blockedOne ? 'One prize each' : ready ? 'Claim now!' : info.rule
+          const disabled = !!w || !!pending || !!rejected || blockedOne || room.status !== 'playing' || !ticketReady
           return (
             <button
               key={p}
@@ -329,8 +331,8 @@ function PlayerPopup({ popup, room, myWins, onClose, onClaim, claiming }) {
     case 'claimRefused':
       return (
         <Modal onClose={onClose} testid="popup-claim-refused">
-          <div className="icon">{popup.reason === 'incomplete' ? '❌' : '✋'}</div>
-          <h2>{popup.reason === 'incomplete' ? `${info.name} isn’t complete` : 'Claim not sent'}</h2>
+          <div className="icon">{popup.reason === 'incomplete' ? '❌' : popup.reason === 'onePrize' ? '🏆' : '✋'}</div>
+          <h2>{popup.reason === 'incomplete' ? `${info.name} isn’t complete` : popup.reason === 'onePrize' ? 'You’ve already won!' : 'Claim not sent'}</h2>
           <p className="muted center">{popup.message}</p>
           <button className="btn primary block" onClick={onClose}>OK</button>
         </Modal>
@@ -347,9 +349,9 @@ function PlayerPopup({ popup, room, myWins, onClose, onClaim, claiming }) {
     case 'late':
       return (
         <Modal onClose={onClose} testid="popup-late">
-          <div className="icon">⏱️</div>
-          <h2>Just missed it</h2>
-          <p className="muted center">{info.name} went to {popup.who.join(' & ') || 'someone else'} first.</p>
+          <div className="icon">{popup.why === 'onePrize' ? '🏆' : '⏱️'}</div>
+          <h2>{popup.why === 'onePrize' ? 'You already have your prize' : 'Just missed it'}</h2>
+          <p className="muted center">{popup.why === 'onePrize' ? `It’s one prize per player, so your ${info.name} claim was closed and goes to someone else.` : `${info.name} went to ${popup.who.join(' & ') || 'someone else'} first.`}</p>
           <button className="btn primary block" onClick={onClose}>OK</button>
         </Modal>
       )

@@ -26,6 +26,8 @@ If you close the admin tab, open `/host` → "Open a room you already made" with
 
 ## Prizes
 
+**One prize per player** is on by default (tick box when you create a room or start a new game). Once someone wins, they can't claim another prize and get a "you've already won" note, so more people go home with something. When everyone still playing has a prize, winners may win again, so no prize is ever stuck. In 1,000 demo games with 30 players this gave 6–7 different winners every game and no unwon prizes (`npm run demo`).
+
 Early Five, Top Line, Middle Line, Bottom Line, Four Corners (first and last numbers of the top and bottom rows) and Full House. Untick any you don't want when you create the room or start a new game.
 
 ## Setup (Vercel)

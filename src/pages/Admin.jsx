@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { PRIZES, PRIZE_INFO, hasPrize, missingFor, prizeNumbers, sayNumber } from '../../lib/game.js'
+import { PRIZES, PRIZE_INFO, hasPrize, missingFor, onePrizeBlocks, prizeNumbers, sayNumber, wonBy } from '../../lib/game.js'
 import { adminKeyFor, load, navigate, playerLink, post, save, screenLink, useRoom } from '../api.js'
 import { Ball, Board, Confirm, CopyButton, Logo, Modal, Spinner, Ticket, ding, speak, useChange, useToasts } from '../ui.jsx'
 
@@ -45,6 +45,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   const [ask, setAsk] = useState(null) // { kind, ... }
   const [filter, setFilter] = useState('')
   const [nextRoundPrizes, setNextRoundPrizes] = useState(null)
+  const [nextOnePrize, setNextOnePrize] = useState(true)
 
   useEffect(() => { if (error && /admin link/i.test(error)) onBadKey() }, [error]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -138,6 +139,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         <Logo />
         <span className="pill">{room.title}</span>
         <span className="pill">Game {room.round}</span>
+        {room.onePrize && <span className="pill" title="Once someone wins, they can't claim another prize (until everyone has one)">🏆 1 prize each</span>}
         <span className={`pill ${room.status === 'playing' ? 'good' : room.status === 'ended' ? 'bad' : 'warn'}`} data-testid="admin-status">{room.status === 'lobby' ? 'Waiting to start' : room.status === 'playing' ? 'Playing' : 'Ended'}</span>
         <span className="grow" />
         <button className={`btn sm ${room.locked ? 'accent' : ''}`} onClick={() => act({ action: 'lock', locked: !room.locked }, room.locked ? 'Room unlocked: new players can join' : 'Room locked: no new players can join')} disabled={busy} data-testid="lock-room" title="Stop new players (and bots) joining once everyone is in">
@@ -185,7 +187,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
             <div className="row between" style={{ marginBottom: 6 }}>
               <h2 style={{ margin: 0 }}>Board <span className="muted small" data-testid="admin-count">{calls.length}/90</span></h2>
               <div className="row" style={{ gap: 8 }}>
-                <button className="btn sm" onClick={() => setNextRoundPrizes([...prizes])} disabled={busy} data-testid="new-game">🔄 New game</button>
+                <button className="btn sm" onClick={() => { setNextRoundPrizes([...prizes]); setNextOnePrize(room.onePrize) }} disabled={busy} data-testid="new-game">🔄 New game</button>
                 {ended
                   ? <button className="btn sm" onClick={() => act({ action: 'reopen' }, 'Game reopened')} disabled={busy} data-testid="reopen">↩️ Reopen</button>
                   : <button className="btn sm bad" onClick={() => setAsk({ kind: 'end' })} disabled={busy} data-testid="end-game">🏁 End game</button>}
@@ -318,10 +320,11 @@ function AdminRoom({ code, adminKey, onBadKey }) {
               </label>
             ))}
           </div>
+          <label className="check"><input type="checkbox" checked={nextOnePrize} onChange={(e) => setNextOnePrize(e.target.checked)} /> 🏆 One prize per player</label>
           <div className="actions">
             <button className="btn ghost" onClick={() => setNextRoundPrizes(null)}>Cancel</button>
             <button className="btn primary" disabled={busy || !nextRoundPrizes.length} data-testid="confirm-new-game"
-              onClick={async () => { const r = await act({ action: 'newRound', prizes: nextRoundPrizes }, 'New game ready. Press Start game.'); if (r) { setNextRoundPrizes(null); setAutoSeconds(0); setDismissed(new Set()) } }}>Start new game</button>
+              onClick={async () => { const r = await act({ action: 'newRound', prizes: nextRoundPrizes, onePrize: nextOnePrize }, 'New game ready. Press Start game.'); if (r) { setNextRoundPrizes(null); setAutoSeconds(0); setDismissed(new Set()) } }}>Start new game</button>
           </div>
         </Modal>
       )}
@@ -337,7 +340,8 @@ function ClaimReview({ room, prize, busy, onClose, onDecide }) {
   const [pick, setPick] = useState(null)
   useEffect(() => { if (!claims.length) onClose() }, [claims.length]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!claims.length) return null
-  const valid = claims.filter((c) => c.valid)
+  const blocked = (c) => onePrizeBlocks(room, c.pid)
+  const valid = claims.filter((c) => c.valid && !blocked(c))
   const c = claims.find((x) => x.id === pick) || claims[0]
   const t = room.tickets[c.pid]
   const won = room.winners[prize]
@@ -351,7 +355,7 @@ function ClaimReview({ room, prize, busy, onClose, onDecide }) {
         </div>
       )}
       <div className={`error`} style={c.valid ? { background: 'rgb(34 197 94 / 0.15)', borderColor: 'rgb(34 197 94 / 0.5)', color: '#bbf7d0' } : {}} data-testid="claim-verdict">
-        {won ? `${info.name} was already won by ${won.names.join(' & ')}.` : c.valid
+        {won ? `${info.name} was already won by ${won.names.join(' & ')}.` : blocked(c) ? `✗ ${c.name} already won ${wonBy(room, c.pid).map((p) => PRIZE_INFO[p].name).join(' & ')}. It’s one prize per player, so reject this one.` : c.valid
           ? `✓ Ticket checks out: ${info.rule.toLowerCase()} were all called by call #${c.n}.`
           : `✗ Not complete when claimed (call #${c.n}): ${c.missing} ${c.missing === 1 ? 'number' : 'numbers'} missing.`}
       </div>
@@ -362,7 +366,7 @@ function ClaimReview({ room, prize, busy, onClose, onDecide }) {
         <button className="btn bad" onClick={() => onDecide([], [c.id])} disabled={busy} data-testid="reject-claim">Reject {c.name}</button>
         {!won && (valid.length > 1
           ? <button className="btn good" onClick={() => onDecide(valid.map((x) => x.id), claims.filter((x) => !x.valid).map((x) => x.id))} disabled={busy} data-testid="confirm-claim">Announce {valid.map((x) => x.name).join(' & ')}</button>
-          : <button className="btn good" onClick={() => onDecide([c.id], [])} disabled={busy} data-testid="confirm-claim">{c.valid ? `Announce ${c.name}` : `Announce anyway`}</button>)}
+          : !blocked(c) && <button className="btn good" onClick={() => onDecide([c.id], [])} disabled={busy} data-testid="confirm-claim">{c.valid ? `Announce ${c.name}` : `Announce anyway`}</button>)}
       </div>
     </Modal>
   )
@@ -387,6 +391,7 @@ function TicketCheck({ room, pid, busy, onClose, onAward }) {
                 <span>{PRIZE_INFO[prize].emoji}</span>
                 <span className="grow">{PRIZE_INFO[prize].name}</span>
                 {w ? <span className="small muted">Won by {w.names.join(' & ')}</span>
+                  : has && onePrizeBlocks(room, pid) ? <span className="small muted">Has it, but already won a prize</span>
                   : has ? <button className="btn sm good" onClick={() => onAward(prize)} disabled={busy} data-testid={`award-${prize}`}>✓ Has it · Award</button>
                     : <span className="small muted">{missingFor(t, called, prize)} to go</span>}
               </li>

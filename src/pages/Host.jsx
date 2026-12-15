@@ -7,6 +7,7 @@ export default function Host() {
   const [pin, setPin] = useState('')
   const [title, setTitle] = useState('myHQ Housie')
   const [prizes, setPrizes] = useState([...PRIZES])
+  const [onePrize, setOnePrize] = useState(true)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -15,7 +16,7 @@ export default function Host() {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const res = await post({ action: 'create', pin, title, prizes })
+      const res = await post({ action: 'create', pin, title, prizes, onePrize })
       save(adminKeyFor(res.code), res.adminKey)
       navigate(`/admin/${res.code}`)
     } catch (err) { setError(err.message); setBusy(false) }
@@ -53,6 +54,7 @@ export default function Host() {
           ))}
           </div>
         </div>
+        <label className="check"><input type="checkbox" checked={onePrize} onChange={(e) => setOnePrize(e.target.checked)} /> 🏆 One prize per player<span className="tiny muted" style={{ marginLeft: 'auto' }}>more people win</span></label>
         {error && <div className="error" role="alert" data-testid="host-error">{error}</div>}
         <button className="btn primary big block" disabled={busy || !pin || !prizes.length} data-testid="host-create">{busy ? 'Creating…' : 'Create room'}</button>
       </form>

@@ -30,17 +30,18 @@ async function playOne() {
     for (const [prize, ids] of Object.entries(claimsNow)) {
       await post({ action: 'decide', code, key, prize, confirm: ids })
       const pub = (await get({ code })).body
-      wins[prize] = pub.winners[prize]
+      if (pub.winners[prize]) wins[prize] = pub.winners[prize]
     }
   }
   return wins
 }
 
-const stats = { fhRepeat: 0, fhExpected: 0, games: 0, multi: 0, maxWins: 0, shared: {}, sameCallCombo: 0, perPlayerWins: {}, callAt: {} }
+const stats = { unwon: 0, fhRepeat: 0, fhExpected: 0, games: 0, multi: 0, maxWins: 0, shared: {}, sameCallCombo: 0, perPlayerWins: {}, callAt: {} }
 for (const p of PRIZES) { stats.shared[p] = 0; stats.callAt[p] = [] }
 for (let g = 0; g < GAMES; g++) {
   const wins = await playOne()
   stats.games++
+  if (Object.keys(wins).length < PRIZES.length) stats.unwon++
   const count = {}
   for (const [prize, w] of Object.entries(wins)) {
     stats.callAt[prize].push(w.n)
@@ -64,6 +65,7 @@ for (let g = 0; g < GAMES; g++) {
 const pct = (x) => `${Math.round((100 * x) / stats.games)}%`
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)] }
 console.log(`${stats.games} games, ${PLAYERS} players each`)
+console.log(`Games with a prize left unwon: ${pct(stats.unwon)}`)
 console.log(`Games where someone won 2+ prizes: ${pct(stats.multi)} (most by one person: ${stats.maxWins})`)
 console.log(`Games where one person won 2 prizes on the same number: ${pct(stats.sameCallCombo)}`)
 console.log('Winners by number of prizes:', stats.perPlayerWins)

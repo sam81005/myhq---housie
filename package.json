@@ -1,0 +1,26 @@
+{
+  "name": "myhq-housie",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/local-server.mjs --dev",
+    "build": "vite build",
+    "start": "node scripts/local-server.mjs",
+    "test": "node scripts/test-api.mjs"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.35.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "redis": "^4.7.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "vite": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

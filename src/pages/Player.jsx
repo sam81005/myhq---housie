@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { PRIZE_INFO, hasPrize, missingFor, nickname, onePrizeBlocks, sayNumber } from '../../lib/game.js'
 import { load, navigate, playerKey, post, save, useRoom } from '../api.js'
 import { Ball, Confetti, Confirm, Modal, Spinner, Ticket, buzz, ding, useChange, useToasts } from '../ui.jsx'
+import Tutorial from '../Tutorial.jsx'
 
 const MARK_KEY = 'housie-auto-mark'
 
@@ -17,6 +18,7 @@ export default function Player({ code }) {
   const [askClaim, setAskClaim] = useState(null)
   const [claiming, setClaiming] = useState(false)
   const [callPop, setCallPop] = useState(null)
+  const [tut, setTut] = useState(false)
   const [shake, setShake] = useState(null)
   const seenAnnounce = useRef(null)
 
@@ -192,6 +194,7 @@ export default function Player({ code }) {
           <span className="tiny muted">Room {room.code} · Game {room.round}</span>
           <strong data-testid="player-name">{me.name}</strong>
         </div>
+        <button className="btn sm ghost" onClick={() => setTut(true)} data-testid="howto">▶ How to play</button>
         <span className="pill">👥 {players}</span>
       </div>
 
@@ -283,6 +286,7 @@ export default function Player({ code }) {
         )
       })()}
 
+      {tut && <Tutorial onClose={() => setTut(false)} />}
       {popup && <PlayerPopup popup={popup} room={room} myWins={myWins} onClose={closePopup} onClaim={doClaim} claiming={claiming} />}
     </div>
   )

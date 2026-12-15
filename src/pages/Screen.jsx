@@ -3,12 +3,14 @@ import { QRCodeSVG } from 'qrcode.react'
 import { PRIZE_INFO, ballColor, sayNumber } from '../../lib/game.js'
 import { playerLink, useRoom } from '../api.js'
 import { Ball, Board, Confetti, Spinner, ding, speak, useChange } from '../ui.jsx'
+import Tutorial from '../Tutorial.jsx'
 
 /** The big screen to share on Zoom or a projector. Read-only: anyone with the link sees the same. */
 export default function Screen({ code }) {
   const { room, error, offline } = useRoom(code, { every: 1000 })
   const [voice, setVoice] = useState(false)
   const [celebrate, setCelebrate] = useState(null)
+  const [tut, setTut] = useState(false)
 
   useChange(room?.lastCall?.n, (n, old) => {
     if (!n || (old ?? 0) >= n) return
@@ -65,7 +67,11 @@ export default function Screen({ code }) {
         <div style={{ fontSize: 'clamp(1.2rem, 2vw, 2.4rem)', fontWeight: 800 }} data-testid="screen-players">👥 {live.length} {live.length === 1 ? 'player' : 'players'} in{room.locked ? ' · 🔒 room locked' : ''}</div>
         {room.onePrize && <div className="muted" style={{ fontSize: 'clamp(1rem, 1.5vw, 1.8rem)', fontWeight: 700 }}>🏆 One prize per player</div>}
         <div className="lobby-names">{live.slice(-40).map((p) => <span key={p.id}>{p.name}</span>)}</div>
-        <div style={{ position: 'fixed', bottom: 16, right: 16 }}>{voiceBtn}</div>
+        <div className="row" style={{ position: 'fixed', bottom: 16, right: 16 }}>
+          <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ Play how-to video</button>
+          {voiceBtn}
+        </div>
+        {tut && <Tutorial big onClose={() => setTut(false)} />}
       </div>
     )
   }

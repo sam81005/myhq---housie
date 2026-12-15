@@ -11,6 +11,10 @@ A stand-alone Housie (Tambola) game for office events. No sign-up: players type 
 | Big screen | `/screen/ABCD` | Share this on Zoom or the projector. Shows the QR code and room code while people join, then the current number, the 1–90 board, prizes and winner pop-ups. Can read numbers aloud. |
 | Players | `/join/ABCD` (or the home page + code) | Name + room code, then their ticket, auto-marking, and Claim buttons. |
 
+## How-to video
+
+A 1-minute animated sample game (ticket, numbers being called and marked, an Early Five claim and win, each prize pattern, the rules) with play/pause, a progress bar and optional voice. Open it from **▶ How to play** on the join page and player screen, **▶ Play how-to video** on the big screen's waiting page, or at `/how-to` (good for screen-sharing before the game).
+
 ## How to run a game (Friday)
 
 1. Open `/host` on your laptop, type the host PIN, pick prizes, press **Create room**.

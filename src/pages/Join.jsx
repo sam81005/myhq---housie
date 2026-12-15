@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { cleanCode } from '../../lib/game.js'
 import { load, navigate, playerKey, post, save } from '../api.js'
 import { Logo } from '../ui.jsx'
+import Tutorial from '../Tutorial.jsx'
 
 export default function Join({ initialCode }) {
   const [code, setCode] = useState(cleanCode(initialCode))
@@ -11,6 +12,7 @@ export default function Join({ initialCode }) {
   const shownAt = useRef(Date.now())
   const [hp, setHp] = useState('')
   const [askCode, setAskCode] = useState(false)
+  const [tut, setTut] = useState(false)
   const [moveCode, setMoveCode] = useState('')
 
   const join = async (e) => {
@@ -58,7 +60,9 @@ export default function Join({ initialCode }) {
         {error && <div className="error" role="alert" data-testid="join-error">{error}</div>}
         <button className="btn primary big block" disabled={busy} data-testid="join-btn">{busy ? 'Joining…' : 'Join game'}</button>
       </form>
+      <button className="btn howto-btn block" onClick={() => setTut(true)} data-testid="howto">▶ New to Housie? Watch how to play (1 min)</button>
       <p className="center tiny muted">No sign-up needed. Keep this page open during the game.</p>
+      {tut && <Tutorial onClose={() => setTut(false)} />}
       <p className="center tiny"><a href="/host" onClick={(e) => { e.preventDefault(); navigate('/host') }}>I’m the host</a></p>
     </div>
   )

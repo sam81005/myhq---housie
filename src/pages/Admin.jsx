@@ -147,6 +147,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
         </button>
         <CopyButton label="Copy player link" url={playerLink(room.code)} testid="player-link" />
         <a className="btn sm" href={screenLink(room.code)} target="_blank" rel="noreferrer" data-testid="screen-link">🖥️ Open presenter screen</a>
+        <a className="btn sm ghost" href="/how-to" target="_blank" rel="noreferrer">▶ How-to video</a>
         <span className="muted small">Room</span>
         <span style={{ fontSize: '1.9rem', fontWeight: 900, letterSpacing: '0.15em', color: 'var(--accent)', lineHeight: 1 }} data-testid="admin-code">{room.code}</span>
       </div>

@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node scripts/local-server.mjs",
     "test": "node scripts/test-api.mjs && node scripts/redteam.mjs && node scripts/edgecases.mjs",
-    "demo": "node scripts/demo.mjs 30 1000 30"
+    "demo": "node scripts/demo.mjs 30 500 40"
   },
   "dependencies": {
     "@upstash/redis": "^1.35.0",

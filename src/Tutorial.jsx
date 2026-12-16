@@ -4,11 +4,12 @@ import { Chip, Confetti, Grid, TimerBar, speak } from './ui.jsx'
 
 // A sample game. The starting grid has one fixed number in every row and column, like the real game.
 const START = [
-  0, 0, 12, 0, 0,
-  6, 0, 0, 0, 0,
-  0, 0, 0, 31, 0,
-  0, 22, 0, 0, 0,
-  0, 0, 0, 0, 58,
+  0, 0, 9, 0, 0, 0,
+  7, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 36, 0,
+  0, 26, 0, 0, 0, 0,
+  0, 0, 0, 48, 0, 0,
+  0, 0, 0, 0, 0, 74,
 ]
 
 /**
@@ -17,20 +18,23 @@ const START = [
  */
 const SCENES = [
   { ms: 4200, title: 'How to play Wingo', say: 'It takes one minute. Here’s a sample game.', show: 'intro' },
-  { ms: 6000, title: 'This is your grid', say: 'Everyone gets the same 5 × 5 grid. The 📌 numbers are already in.' },
+  { ms: 6000, title: 'This is your grid', say: 'Everyone gets the same 6 × 6 grid. The 📌 numbers are already in.' },
   { ms: 7000, title: 'The one rule', say: 'Each row must go up from left to right →, and each column from top to bottom ↓. Diagonals don’t matter.', show: 'arrows' },
-  { ms: 5500, title: 'Numbers come one at a time', say: 'Everyone gets the same number at the same time. The green boxes show where 25 can go.', hand: 25 },
-  { ms: 4800, title: 'Drag it into a box', say: 'Drag it, or tap a green box. You can still move it until its time is up.', put: [12, 25], finger: 12 },
-  { ms: 5200, title: 'Wrong box?', say: '9 can’t go there: 12 is on its left, and rows must go up.', hand: 9, bad: 3, finger: 3 },
-  { ms: 4400, title: 'Try another box', say: 'Left of 12 works: 9 is smaller than 12, and its column is fine too.', put: [1, 9], finger: 1 },
+  { ms: 5500, title: 'Numbers come one at a time', say: 'Everyone gets the same number at the same time. The green boxes show where 30 can go.', hand: 30 },
+  { ms: 4800, title: 'Drag it into a box', say: 'Drag it, or tap a green box. You can still move it until its time is up.', put: [15, 30], finger: 15 },
+  { ms: 5200, title: 'Wrong box?', say: '6 can’t go there: 9 is on its left, and rows must go up.', hand: 6, bad: 3, finger: 3 },
+  { ms: 4400, title: 'Try another box', say: 'Left of 9 works: 6 is smaller than 9, and its column is fine too.', put: [1, 6], finger: 1 },
   { ms: 5200, title: 'Watch the timer', say: 'Each number has a few seconds. When time’s up, it’s locked in and the next number comes.', show: 'timer' },
-  { ms: 2400, title: 'Keep going…', say: '3 goes top-left.', put: [0, 3], finger: 0 },
-  { ms: 2400, title: 'Keep going…', say: '17 fits after 12.', put: [3, 17], finger: 3 },
-  { ms: 4800, title: 'A full row! +1 point', say: '21 finishes the top row: 3, 9, 12, 17, 21. Every full row is 1 point.', put: [4, 21], finger: 4, cheer: true },
-  { ms: 2300, title: 'Keep going…', say: '10 goes under 6.', put: [10, 10], finger: 10 },
-  { ms: 2300, title: 'Keep going…', say: '14 next.', put: [15, 14], finger: 15 },
-  { ms: 4800, title: 'A full column! +1 point', say: '20 finishes the first column. Columns count too: that’s 2 points.', put: [20, 20], finger: 20, cheer: true },
-  { ms: 5600, title: 'No box fits?', say: '5 is too small for every empty box, because the top row and first column are already full. No green box means it’s skipped. That’s fine.', hand: 5, noFit: true },
+  { ms: 2200, title: 'Keep going…', say: '2 goes top-left.', put: [0, 2], finger: 0 },
+  { ms: 2200, title: 'Keep going…', say: '14 fits after 9.', put: [3, 14], finger: 3 },
+  { ms: 2200, title: 'Keep going…', say: '18 next.', put: [4, 18], finger: 4 },
+  { ms: 4800, title: 'A full row! +1 point', say: '23 finishes the top row: 2, 6, 9, 14, 18, 23. Every full row is 1 point.', put: [5, 23], finger: 5, cheer: true },
+  { ms: 2100, title: 'Keep going…', say: '12 goes under 7.', put: [12, 12], finger: 12 },
+  { ms: 2100, title: 'Keep going…', say: '17 next.', put: [18, 17], finger: 18 },
+  { ms: 2100, title: 'Keep going…', say: '24 next.', put: [24, 24], finger: 24 },
+  { ms: 4800, title: 'A full column! +1 point', say: '31 finishes the first column. Columns count too: that’s 2 points.', put: [30, 31], finger: 30, cheer: true },
+  { ms: 5600, title: 'No box fits?', say: '4 is too small for every empty box, because the top row and first column are already full. No green box means it’s skipped. That’s fine.', hand: 4, noFit: true },
+  { ms: 6000, title: 'Lightning round ⚡', say: 'The last 5 numbers come twice as fast, with a ticking clock. Stay sharp!', show: 'timer', fast: true },
   { ms: 7000, title: 'When time runs out', say: 'podium', show: 'podium' },
   { ms: 6500, title: 'Good to know', say: 'rules', show: 'rules' },
   { ms: 5000, title: 'Ready?', say: 'Type your name and the room code from your host. Good luck!', show: 'outro' },
@@ -54,7 +58,7 @@ const GRIDS = []
 
 const SPOKEN = {
   podium: 'When the timer runs out, most points wins the Full House, first place. Then second and third. Tied on points? Whoever got there first is ahead, so be quick.',
-  rules: 'Everyone gets the same numbers. One point per full row or column, ten at most. Fill the whole grid and the game ends after that number. Keep this page open.',
+  rules: 'Everyone gets the same numbers. One point per full row or column, twelve at most. Fill the whole grid and the game ends after that number. Keep this page open.',
 }
 
 export default function Tutorial({ onClose, big }) {
@@ -118,7 +122,7 @@ export default function Tutorial({ onClose, big }) {
           {scene.show === 'intro' && (
             <div className="col center tut-pop" style={{ alignItems: 'center' }}>
               <div style={{ fontSize: big ? '9rem' : '5rem' }}>🧩</div>
-              <div className="row" style={{ justifyContent: 'center' }}>{[3, 12, 25, 41, 58].map((n, i) => <Chip key={n} n={n} size={big ? 70 : 44} className="roll-in" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>
+              <div className="row" style={{ justifyContent: 'center' }}>{[2, 14, 30, 48, 74].map((n, i) => <Chip key={n} n={n} size={big ? 70 : 44} className="roll-in" style={{ animationDelay: `${i * 0.15}s` }} />)}</div>
             </div>
           )}
 
@@ -132,8 +136,8 @@ export default function Tutorial({ onClose, big }) {
                   </>
                 ) : scene.show === 'timer' ? (
                   <div className="col grow" style={{ gap: 6, maxWidth: 340 }}>
-                    <div className="row between small"><b>Number 3 of 30</b><span className="mono">{Math.max(0, 15 - Math.floor(sceneT / 350))} s</span></div>
-                    <TimerBar left={Math.max(0, 15000 - sceneT * 2.9)} per={15000} />
+                    <div className="row between small"><b>{scene.fast ? '⚡ Number 37 of 40' : 'Number 3 of 40'}</b><span className="mono">{scene.fast ? Math.max(0, 6 - Math.floor(sceneT / 900)) : Math.max(0, 12 - Math.floor(sceneT / 420))} s</span></div>
+                    <TimerBar left={scene.fast ? Math.max(0, 6000 - sceneT * 1.1) : Math.max(0, 12000 - sceneT * 2.4)} per={scene.fast ? 6000 : 12000} lightning={scene.fast} />
                   </div>
                 ) : (
                   <div className="row" style={{ gap: 8 }}>
@@ -152,19 +156,19 @@ export default function Tutorial({ onClose, big }) {
 
           {scene.show === 'podium' && (
             <div className="col tut-pop" style={{ gap: 10 }}>
-              {[[1, 'Priya', 7], [2, 'Arjun', 6], [3, 'Sneha', 6]].map(([pl, name, pts], i) => (
+              {[[1, 'Priya', 8], [2, 'Arjun', 7], [3, 'Sneha', 7]].map(([pl, name, pts], i) => (
                 <div key={pl} className="row" style={{ background: 'rgb(255 255 255 / 0.06)', border: `2px solid ${PLACES[pl].color}`, borderRadius: 16, padding: '10px 14px', animation: `drop 0.4s ${i * 0.5}s both`, fontSize: big ? '1.7rem' : '1.05rem' }}>
                   <span>{PLACES[pl].emoji}</span><b className="grow">{PLACES[pl].name}</b><span>{name}</span><span className="pill">{pts} pts</span>
                 </div>
               ))}
-              <div className="tut-say">Most points wins the 🏠 Full House. Then 🥈 2nd and 🥉 3rd. Tied on points? Whoever got there first is ahead, so be quick. (Arjun reached 6 points before Sneha.)</div>
+              <div className="tut-say">Most points wins the 🏠 Full House. Then 🥈 2nd and 🥉 3rd. Tied on points? Whoever got there first is ahead, so be quick. (Arjun reached 7 points before Sneha.)</div>
             </div>
           )}
 
           {scene.show === 'rules' && (
             <ul className="tut-rules">
               <li>👯 <b>Same numbers for everyone,</b> in the same order. Your choices make the difference.</li>
-              <li>⭐ <b>1 point per full row or column,</b> 10 at most.</li>
+              <li>⭐ <b>1 point per full row or column,</b> 12 at most.</li>
               <li>🏆 <b>Fill the whole grid</b> and the game ends after that number.</li>
               <li>📱 <b>Keep this page open.</b> Lost your phone? The host can move you to a new one.</li>
             </ul>

@@ -1,8 +1,8 @@
 // Plays many Wingo games with simulated players and prints how the points spread:
-// node scripts/demo.mjs [players=30] [games=1000] [numbers=30]
+// node scripts/demo.mjs [players=30] [games=1000] [numbers=40]
 import { LINES, MAX_NUM, SIZE, lines, makeRound, placesFor, rank } from '../lib/wingo.js'
 
-const [players = 30, games = 1000, total = 30] = process.argv.slice(2).map(Number)
+const [players = 30, games = 1000, total = 40] = process.argv.slice(2).map(Number)
 
 // A thoughtful player keeps small numbers top-left and big ones bottom-right, and skips numbers that only fit badly.
 // A careless player drops each number in any box that takes it.
@@ -31,7 +31,7 @@ for (let g = 0; g < games; g++) {
       if (i < 0) continue
       p.cells[i] = x
       const L = lines(p.cells).count
-      if (L !== p.lines) { p.lines = L; p.n = k + 1; p.at = (k + 1) * 15000 + Math.random() * 12000 } // when in that number's 15 s they moved
+      if (L !== p.lines) { p.lines = L; p.n = k + 1; p.at = (k + 1) * 12000 + Math.random() * 10000 } // when in that number's 15 s they moved
     }
   })
   const t = rank(ps)

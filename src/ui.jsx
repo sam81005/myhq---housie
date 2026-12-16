@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clock } from '../lib/wingo.js'
-import { canPlace, lines, numColor } from '../lib/wingo.js'
+import { SIZE, canPlace, lines, numColor } from '../lib/wingo.js'
 
 export function Chip({ n, size = 56, className = '', style, ...rest }) {
   return (
@@ -19,10 +19,10 @@ export function Grid({ cells, start, hand, mine = -1, bad = -1, finger = -1, onC
   const done = lines(cells)
   const ok = hand ? cells.map((_, i) => canPlace(cells, i, hand)) : []
   return (
-    <div className={`wgrid ${small ? 'small' : ''}`} data-testid={testid} role="grid" aria-label="Your grid">
+    <div className={`wgrid ${small ? 'small' : ''}`} data-testid={testid} role="grid" aria-label="Your grid" style={{ '--size': SIZE }}>
       {cells.map((v, i) => {
-        const r = Math.floor(i / 5)
-        const c = i % 5
+        const r = Math.floor(i / SIZE)
+        const c = i % SIZE
         const inLine = done.rows[r] || done.cols[c]
         const cls = [
           'cell',
@@ -240,8 +240,23 @@ export function Logo() {
   )
 }
 
-export function Spinner({ label = 'Loading…' }) {
-  return <div className="page center muted" style={{ paddingTop: '30vh' }}>{label}</div>
+/** Loading screen. If it takes long (or the connection is down), it says so and offers Try again / Reload. */
+export function Spinner({ label = 'Loading…', offline, error, onRetry }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 6000); return () => clearTimeout(t) }, [])
+  const stuck = slow || offline
+  return (
+    <div className="page center col" style={{ paddingTop: '28vh', alignItems: 'center' }} data-testid="spinner">
+      <div className="muted">{stuck ? 'Can’t reach the game right now. Retrying on its own…' : label}</div>
+      {stuck && error && <div className="tiny muted">{error}</div>}
+      {stuck && (
+        <div className="row" style={{ justifyContent: 'center' }}>
+          {onRetry && <button className="btn sm" onClick={onRetry} data-testid="retry">Try again</button>}
+          <button className="btn sm ghost" onClick={() => location.reload()}>Reload page</button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 // ---------- shared timer ----------

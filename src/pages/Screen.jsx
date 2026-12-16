@@ -21,7 +21,7 @@ export default function Screen({ code }) {
   useChange(room?.status, (s) => { if (s === 'ended') ding('win') })
   useChange(ck.n, (n) => { if (room?.current && n > room.current.n) refresh() })
 
-  if (room === undefined) return <Spinner />
+  if (room === undefined) return <Spinner offline={offline} error={error} onRetry={refresh} />
   if (!room) return <div className="page center" style={{ paddingTop: '30vh' }}><h2>Room not found</h2><p className="muted">{error}</p></div>
 
   const live = room.players.filter((p) => !p.removed)

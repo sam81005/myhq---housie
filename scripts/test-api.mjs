@@ -1,26 +1,28 @@
 // Server and rules tests with the in-memory store: node scripts/test-api.mjs
 import assert from 'node:assert/strict'
 import { handle } from '../lib/server.js'
-import { CELLS, LINES, canPlace, clock, lines, makeRound, placesFor, rank, validGrid } from '../lib/wingo.js'
+import { CELLS, LINES, MAX_NUM, SIZE, canPlace, clock, lines, makeRound, placesFor, rank, validGrid } from '../lib/wingo.js'
 import { getStore, resetMemoryStore } from '../lib/store.js'
 
 // ---- rules ----
 for (let i = 0; i < 3000; i++) {
-  const { start, order } = makeRound(30)
+  const total = [35, 40, 45, 50][i % 4]
+  const { start, order } = makeRound(total)
   assert.ok(validGrid(start), 'starting grid in order')
-  assert.equal(start.filter(Boolean).length, 5)
-  assert.equal(order.length, 30)
-  assert.equal(new Set(order).size, 30)
-  assert.ok(order.every((x) => !start.includes(x) && x >= 1 && x <= 60))
+  assert.equal(start.filter(Boolean).length, SIZE)
+  assert.equal(order.length, total)
+  assert.equal(new Set(order).size, total)
+  assert.ok(order.every((x) => !start.includes(x) && x >= 1 && x <= MAX_NUM))
 }
-console.log('✓ 3000 rounds: starting grids in order, 30 different numbers dealt')
+console.log(`✓ 3000 rounds: ${SIZE}×${SIZE} starting grids in order, 35–50 different numbers dealt`)
+const at = (r, c) => r * SIZE + c
 const g = Array(CELLS).fill(0)
-g[0] = 10; g[2] = 20; g[10] = 30
-assert.ok(canPlace(g, 1, 15) && !canPlace(g, 1, 25) && !canPlace(g, 1, 5), 'row order')
-assert.ok(canPlace(g, 5, 25) && !canPlace(g, 5, 35) && !canPlace(g, 5, 9), 'column order')
-assert.ok(!canPlace(g, 0, 11), 'filled cell refused')
-assert.ok(!canPlace(g, 3, 20), 'same number twice refused')
-assert.ok(canPlace(g, 6, 12), 'diagonals do not matter')
+g[at(0, 0)] = 10; g[at(0, 2)] = 20; g[at(2, 0)] = 30
+assert.ok(canPlace(g, at(0, 1), 15) && !canPlace(g, at(0, 1), 25) && !canPlace(g, at(0, 1), 5), 'row order')
+assert.ok(canPlace(g, at(1, 0), 25) && !canPlace(g, at(1, 0), 35) && !canPlace(g, at(1, 0), 9), 'column order')
+assert.ok(!canPlace(g, at(0, 0), 11), 'filled cell refused')
+assert.ok(!canPlace(g, at(0, 3), 20), 'same number twice refused')
+assert.ok(canPlace(g, at(1, 1), 12), 'diagonals do not matter')
 const full = Array.from({ length: CELLS }, (_, i) => i + 1)
 assert.equal(lines(full).count, LINES)
 assert.ok(validGrid(full))
@@ -173,11 +175,11 @@ assert.equal(Object.keys(adm.grids).length, 4)
 await post({ action: 'remove', code, key, pid: kabir.pid })
 pub = (await get({ code })).body
 assert.ok(!pub.table.some((x) => x.id === kabir.pid), 'removed player leaves the scores')
-await post({ action: 'newRound', code, key, per: 10, total: 25 })
+await post({ action: 'newRound', code, key, per: 10, total: 45 })
 pub = (await get({ code })).body
 assert.equal(pub.status, 'lobby')
 assert.equal(pub.round, 2)
-assert.equal(pub.total, 25)
+assert.equal(pub.total, 45)
 assert.ok(pub.table.every((x) => x.lines === 0), 'scores reset')
 r = await post({ action: 'me', code, pid: asha.pid, token: asha.token })
 assert.deepEqual(r.body.grid.cells, pub.start, 'fresh grid for the new game')

@@ -66,7 +66,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   useChange(room?.status, (s) => { if (s === 'ended') ding('win') })
   useChange(room?.perfect?.name, (name) => { if (name) toast(`${name} filled the whole grid! The game ends after this number.`, 'good', '🏆', 8000) })
 
-  if (room === undefined) return <Spinner label="Opening host controls…" />
+  if (room === undefined) return <Spinner label="Opening host controls…" offline={offline} error={error} onRetry={refresh} />
   if (!room) return <div className="page center" style={{ paddingTop: '20vh' }}><h2>Room not found</h2><p className="muted">{error}</p><button className="btn" onClick={() => navigate('/host')}>Back</button></div>
 
   const status = room.status
@@ -151,7 +151,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
               </div>
               <div className="col grow small muted" style={{ gap: 6, minWidth: 220 }}>
                 <b style={{ color: 'var(--text)' }}>How it’s scored</b>
-                <span>Each full row or column is 1 point (10 at most).</span>
+                <span>Each full row or column is 1 point (12 at most).</span>
                 <span>When time runs out: most points is 🏠 Full House (1st), then 🥈 2nd and 🥉 3rd.</span>
                 <span>Tie on points? Whoever got there first is ahead, by the shared timer.</span>
                 <span>Someone fills the whole grid? The game ends after that number.</span>

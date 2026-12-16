@@ -5,16 +5,16 @@ A stand-alone number-placing game for office events. No sign-up: players type th
 
 ## How Wingo works
 
-- Everyone gets the **same 5 × 5 grid** with 5 numbers already in (one in every row and column), and the **same numbers**, dealt one at a time on a **shared timer** (15 seconds each by default).
+- Everyone gets the **same 6 × 6 grid** with 6 numbers already in (one in every row and column), and the **same numbers**, dealt one at a time on a **shared timer** (12 seconds each by default).
 - Players drag each number into an empty box, or tap a green box. While the number's time runs, they can move it or take it back. When time's up it's locked in.
 - **Each row must go up from left to right, and each column from top to bottom.** Diagonals don't matter. A number can only go where it keeps that order (green boxes show where), and a number that fits nowhere is skipped.
-- **Each full row or column is 1 point** (10 at most).
-- When the timer runs out (30 numbers by default): **most points wins the 🏠 Full House (1st)**, then 🥈 2nd and 🥉 3rd. On equal points, whoever got there first (by the shared timer) is ahead.
+- **Each full row or column is 1 point** (12 at most).
+- When the timer runs out (40 numbers by default): **most points wins the 🏠 Full House (1st)**, then 🥈 2nd and 🥉 3rd. On equal points, whoever got there first (by the shared timer) is ahead.
 - If someone fills the whole grid, the game ends when that number's time is up (anyone else who finishes on it still counts).
-- **⚡ Lightning round** (on by default): the last 5 numbers come about twice as fast (8 s when the rest are 15 s), with a ticking sound in the last 3 seconds and a red timer.
+- **⚡ Lightning round** (on by default): the last 5 numbers come about twice as fast (6 s when the rest are 12 s), with a ticking sound in the last 3 seconds and a red timer.
 - **🔥 Shout-outs:** the moment anyone finishes a row or column, the big screen (and the admin page) pops "Priya finished Row 2!". Phones get a 👑 pop-up when someone takes the lead.
 
-Numbers go from 1 to 60. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 20 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan.
+Numbers go from 1 to 90. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 30 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan.
 
 ## The screens
 
@@ -28,7 +28,7 @@ Numbers go from 1 to 60. Each round hides a "perfect" grid: the starting numbers
 
 ## How to run a game
 
-1. Open `/host`, type the host PIN, pick the timing (15 s × 30 numbers ≈ 7½ minutes is a good start), **Create room**.
+1. Open `/host`, type the host PIN, pick the timing (12 s × 40 numbers with the lightning round ≈ 7½ minutes is a good start), **Create room**.
 2. Open the **presenter screen** from the admin page and share that window on Zoom (or the TV). Play the how-to video there while people join.
 3. Share the **player link** in the chat, or let people scan the QR code. Press **Lock room** once everyone's in, if you like.
 4. Press **Start game**. Numbers now come on their own every few seconds. **Pause timer** stops it for everyone; **Next number now** skips the wait when everyone has placed it.
@@ -38,7 +38,7 @@ The game runs on the server's clock, so it keeps going even if the admin tab is 
 
 ## How it plays (`npm run demo`)
 
-1,000 simulated games with 30 players (two thirds playing sensibly, one third putting numbers anywhere), 30 numbers each: the winner averages 7–8 points, someone fills the whole grid in about a quarter of games, and the podium almost never ties.
+Simulated games with 30 players (two thirds playing sensibly, one third putting numbers anywhere), 40 numbers each: the winner averages about 6 of 12 points, a typical player gets 3, and someone fills the whole grid in only about 2% of games. (The first version, 5 × 5 with 30 numbers, was too easy: the winner got 7–8 of 10 and a quarter of games had a perfect grid.)
 
 ## Setup (Vercel)
 

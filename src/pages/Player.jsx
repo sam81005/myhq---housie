@@ -35,6 +35,14 @@ export default function Player({ code }) {
     }
   }
   useEffect(() => { if (seat) fetchMe() }, [seat, room?.round]) // eslint-disable-line react-hooks/exhaustive-deps
+  // If the first try failed (no connection), keep trying until the grid arrives; and refresh it on coming back.
+  useEffect(() => {
+    if (!seat || removed) return
+    const t = setInterval(() => { if (!grid) fetchMe() }, 3000)
+    const back = () => { if (!document.hidden) fetchMe() }
+    document.addEventListener('visibilitychange', back)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back) }
+  }, [seat, grid, removed]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!seat) return
     const t = setInterval(async () => {
@@ -151,7 +159,7 @@ export default function Player({ code }) {
       </div>
     )
   }
-  if (room === undefined || !grid) return <Spinner label="Getting your grid…" />
+  if (room === undefined || !grid) return <Spinner label="Getting your grid…" offline={offline} error={error} onRetry={() => { refresh(); fetchMe() }} />
   if (!room) return <div className="page center" style={{ paddingTop: '25vh' }}><h2>Room not found</h2><p className="muted">{error}</p><button className="btn" onClick={() => navigate('/')}>Back</button></div>
 
   const ended = status === 'ended' || (status === 'playing' && ck.over)

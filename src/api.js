@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 
+// A request that hangs (Safari can freeze requests when a tab goes to the background) must not freeze the game,
+// so every request gives up after a few seconds and the next one starts.
+async function fetchWithTimeout(url, opts = {}, ms = 8000) {
+  const ctrl = new AbortController()
+  const kill = setTimeout(() => ctrl.abort(), ms)
+  try { return await fetch(url, { ...opts, signal: ctrl.signal }) } finally { clearTimeout(kill) }
+}
+
 export async function post(body) {
   let res
   try {
-    res = await fetch('/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    res = await fetchWithTimeout('/api/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, 10000)
   } catch {
     throw new Error('No connection. Check your internet and try again.')
   }
@@ -14,6 +22,8 @@ export async function post(body) {
 
 /**
  * Polls the room. Public view (shared through the CDN) unless an admin key is given.
+ * Keeps going through lost connections: each request times out, a watchdog restarts polling if it stalls,
+ * and coming back to the tab, refocusing the window or getting the internet back fetches at once.
  * Returns { room, error, offline, refresh }.
  */
 export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
@@ -28,16 +38,18 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
     if (!code || !enabled) return
     let stop = false
     let timer
+    let lastDone = Date.now()
     const load = async () => {
       const my = ++tick.current
+      clearTimeout(timer)
       try {
         const q = new URLSearchParams({ code })
         if (key) q.set('key', key)
-        const res = await fetch(`/api/room?${q}`)
+        const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, 5000)
         const data = await res.json().catch(() => ({}))
         if (stop || my !== tick.current) return
         if (res.status === 404 || res.status === 403) { setError(data.error || 'Room not found'); setRoom(null) }
-        else if (!res.ok) throw new Error(data.error)
+        else if (!res.ok) throw new Error(data.error || `Server error ${res.status}`)
         else {
           setError('')
           // Ignore an older answer that arrives after a newer one (CDN copies can lag a second).
@@ -45,18 +57,31 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
         }
         fails.current = 0
         setOffline(false)
-      } catch {
-        if (stop) return
+      } catch (e) {
+        if (stop || my !== tick.current) return
         fails.current += 1
-        if (fails.current >= 3) setOffline(true)
+        if (fails.current >= 3) { setOffline(true); if (e?.message && !/abort/i.test(e.message)) setError(e.message) }
       }
-      if (!stop) timer = setTimeout(load, document.hidden ? every * 3 : every)
+      lastDone = Date.now()
+      if (!stop && my === tick.current) timer = setTimeout(load, document.hidden ? every * 3 : fails.current >= 3 ? Math.min(5000, every * 2) : every)
     }
-    refresh.current = () => { clearTimeout(timer); load() }
+    refresh.current = () => { load() }
     load()
-    const vis = () => { if (!document.hidden) refresh.current() }
-    document.addEventListener('visibilitychange', vis)
-    return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', vis) }
+    const now = () => { if (!document.hidden) refresh.current() }
+    const watchdog = setInterval(() => { if (!stop && Date.now() - lastDone > 15000) refresh.current() }, 5000)
+    document.addEventListener('visibilitychange', now)
+    addEventListener('focus', now)
+    addEventListener('online', now)
+    addEventListener('pageshow', now)
+    return () => {
+      stop = true
+      clearTimeout(timer)
+      clearInterval(watchdog)
+      document.removeEventListener('visibilitychange', now)
+      removeEventListener('focus', now)
+      removeEventListener('online', now)
+      removeEventListener('pageshow', now)
+    }
   }, [code, key, every, enabled])
 
   return { room, error, offline, refresh: () => refresh.current() }

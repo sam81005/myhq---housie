@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { LIGHTNING, PLACES, gameLength, mmss } from '../../lib/wingo.js'
+import { HIDE_LAST, LIGHTNING, PLACES, gameLength, mmss } from '../../lib/wingo.js'
 import { playerLink, useRoom } from '../api.js'
-import { Chip, Confetti, Dealt, Grid, Spinner, TimerBar, ding, leaderOf, speak, useChange, useClock, useLightningSounds, useShoutouts } from '../ui.jsx'
+import { Chip, Confetti, Dealt, Grid, Podium, Spinner, TimerBar, ding, leaderOf, speak, useChange, useClock, useFeatured, useLightningSounds, useReveal } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 /** The big screen to share on Zoom or a projector. Read-only: anyone with the link sees the same. */
@@ -11,14 +11,15 @@ export default function Screen({ code }) {
   const [voice, setVoice] = useState(false)
   const [tut, setTut] = useState(false)
   const ck = useClock(room)
-  const shouts = useShoutouts(room, 7000)
+  const feat = useFeatured(room)
   const leader = leaderOf(room)
+  const shown = useReveal(room?.status === 'ended', 2200)
   useLightningSounds(ck, room?.status === 'playing')
   useChange(ck.lightning, (z) => { if (z && voice && !ck.over) speak('Lightning round! The last five numbers come fast.') })
-  useChange(shouts[0]?.key, () => { if (shouts[0]) ding('call') })
+  useChange(feat?.key, () => { if (feat) ding('call') })
+  useChange(shown, (k) => { if (k) ding(k === 3 ? 'win' : 'call'); if (voice && k) { const r = (room.table || []).find((x) => x.place === 4 - k); if (r) speak(`${k === 3 ? 'And the winner is' : k === 2 ? 'Second place' : 'Third place'}: ${r.name}, with ${r.points} points.`) } })
 
   useChange(room?.current?.n, (n) => { if (n && voice) speak(room.current.num) })
-  useChange(room?.status, (s) => { if (s === 'ended') ding('win') })
   useChange(ck.n, (n) => { if (room?.current && n > room.current.n) refresh() })
 
   if (room === undefined) return <Spinner offline={offline} error={error} onRetry={refresh} />
@@ -63,23 +64,13 @@ export default function Screen({ code }) {
 
   const table = room.table || []
   if (room.status === 'ended') {
-    const podium = [1, 2, 3].map((pl) => ({ pl, rows: table.filter((r) => r.place === pl) })).filter((x) => x.rows.length)
     return (
       <div className="screen" style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center' }} data-testid="screen-results">
-        <Confetti count={120} />
-        <div style={{ fontSize: 'clamp(3rem, 6vw, 7rem)' }}>🏆</div>
-        <h1 style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>{room.title} winners</h1>
-        <div className="col" style={{ width: 'min(1100px, 90vw)', gap: '1.2vh' }}>
-          {podium.map(({ pl, rows }) => (
-            <div key={pl} className="row" style={{ background: 'var(--surface)', border: `2px solid ${PLACES[pl].color}`, borderRadius: 18, padding: '1.4vh 2vw', fontSize: 'clamp(1.2rem, 2.4vw, 3rem)' }}>
-              <span>{PLACES[pl].emoji}</span>
-              <span style={{ textAlign: 'left', fontWeight: 700, minWidth: '22vw' }}>{PLACES[pl].name}</span>
-              <b className="grow" style={{ color: 'var(--accent)', textAlign: 'left' }}>{rows.map((r) => r.name).join(' & ')}</b>
-              <span className="pill" style={{ fontSize: 'clamp(1rem, 1.6vw, 2rem)' }}>{rows[0].lines} points</span>
-            </div>
-          ))}
-          {!podium.length && <div style={big}>Nobody finished a row or column this time.</div>}
-        </div>
+        {shown >= 3 && <Confetti count={140} />}
+        <h1 style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>{shown < 3 ? 'And the winners are…' : `🏆 ${room.title} winners`}</h1>
+        <div style={{ width: 'min(1100px, 90vw)' }}><Podium rows={table} shown={shown} /></div>
+        {shown >= 3 && !table.some((r) => r.place) && <div style={big}>Nobody played this time.</div>}
+        <div className="row" style={{ position: 'fixed', bottom: 16, right: 16 }}>{voiceBtn}</div>
       </div>
     )
   }
@@ -88,9 +79,6 @@ export default function Screen({ code }) {
   return (
     <div className={`screen ${ck.lightning ? 'zapmode' : ''}`}>
       {offline && <div className="banner">Reconnecting…</div>}
-      <div className="shouts" data-testid="screen-shouts">
-        {shouts.slice(0, 3).map((x) => <div key={x.key} className="shout">🔥 <b>{x.name}</b> finished {x.what}! <span className="pill">{x.lines} {x.lines === 1 ? "point" : "points"}</span></div>)}
-      </div>
       <div className="top">
         <div className="grow col" style={{ gap: 2 }}>
           <span className="title display">🧩 {room.title}</span>
@@ -119,23 +107,32 @@ export default function Screen({ code }) {
             </>
           ) : <div className="saying">Get ready…</div>}
           <div style={{ width: '100%' }}><Dealt calls={room.calls.slice(0, -1)} max={24} /></div>
+          {feat && <div key={feat.key} className="featbig" data-testid="screen-feat">{feat.text}</div>}
         </div>
         <div className="col" style={{ gap: '1.5vh' }}>
           <div className="card fillcard" style={{ padding: '1.5vh 1.2vw' }}>
             <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>Leaderboard{leader ? <span className="muted" style={{ fontSize: '0.6em', marginLeft: 10 }}>👑 {leader.name} leads</span> : null}</h2>
-            <ol className="list board-list inner-scroll" data-testid="screen-board">
-              {table.slice(0, 10).map((r) => (
-                <li key={r.id}>
-                  <span className="mono" style={{ width: '3.2vw', fontWeight: 900 }}>{r.place && r.place <= 3 ? PLACES[r.place].medal : r.place ? `#${r.place}` : '–'}</span>
-                  <strong className="grow">{r.name}</strong>
-                  <span className="pill">{r.lines} pts</span>
-                </li>
-              ))}
-              {!table.length && <li className="muted">No players yet.</li>}
-            </ol>
+            {room.hidden ? (
+              <div className="col center" style={{ gap: '1vh', padding: '4vh 1vw' }} data-testid="screen-hidden">
+                <div style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>🙈</div>
+                <div style={big}>Leaderboard hidden for the final {HIDE_LAST} numbers.</div>
+                <div className="muted" style={big}>Winners revealed at the end!</div>
+              </div>
+            ) : (
+              <ol className="list board-list inner-scroll" data-testid="screen-board">
+                {table.slice(0, 10).map((r) => (
+                  <li key={r.id}>
+                    <span className="mono" style={{ width: '3.2vw', fontWeight: 900 }}>{r.place && r.place <= 3 ? PLACES[r.place].medal : r.place ? `#${r.place}` : '–'}</span>
+                    <strong className="grow">{r.name}</strong>
+                    <span className="pill">{r.points}</span>
+                  </li>
+                ))}
+                {!table.length && <li className="muted">No players yet.</li>}
+              </ol>
+            )}
           </div>
           <div className="rules-strip">
-            <span>Rows go up →</span><span>Columns go up ↓</span><span>1 point per full row or column</span><span>Most points wins 🏠</span>
+            <span>Rows go up →</span><span>Columns go up ↓</span><span>Full line: 50</span><span>Row + column at once: 130</span><span>⚡ Double Trouble ×2</span>
           </div>
           <div className="row" style={{ gap: '1.5vw', alignItems: 'center' }}>
             <div style={{ width: 'min(22vh, 14vw)' }}><Grid cells={room.start} start={room.start} small testid="screen-start" /></div>

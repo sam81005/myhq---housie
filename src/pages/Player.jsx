@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LIGHTNING, PLACES, lines, placesFor } from '../../lib/wingo.js'
+import { ACHIEVEMENTS, HIDE_LAST, LIGHTNING, POWER, canPlace, inScoredLine } from '../../lib/wingo.js'
 import { load, navigate, playerKey, post, save, useRoom } from '../api.js'
-import { Chip, Confetti, Grid, Logo, Modal, Spinner, TimerBar, buzz, ding, leaderOf, noteServerTime, useChange, useClock, useLightningSounds, useToasts } from '../ui.jsx'
+import { Chip, Confetti, Grid, Logo, Modal, Podium, Spinner, TimerBar, buzz, ding, noteServerTime, useChange, useClock, useCountUp, useFeatured, useLightningSounds, useReveal, useToasts } from '../ui.jsx'
 import Tutorial from '../Tutorial.jsx'
 
 const PING_MS = 20000
@@ -14,16 +14,19 @@ export default function Player({ code }) {
   const [pop, setPop] = useState(seat?.fresh ? 'welcome' : null)
   const [tut, setTut] = useState(false)
   const [bad, setBad] = useState(-1)
-  const [drag, setDrag] = useState(null) // { x, y, from: 'tray' | cell }
+  const [last, setLast] = useState(-1)
+  const [armed, setArmed] = useState(false) // Double Trouble switched on for the next placement
+  const [erasing, setErasing] = useState(false) // choosing a box for Empty Cell
+  const [gains, setGains] = useState([]) // floating "+50 ROW COMPLETE" labels
+  const [rankFx, setRankFx] = useState(null)
   const [toast, toasts] = useToasts()
   const busy = useRef(false)
-  const tray = useRef(null)
   const ck = useClock(room)
 
   useEffect(() => { if (!seat) navigate(`/join/${code}`) }, [seat, code])
   useEffect(() => { if (seat?.fresh) save(playerKey(code), { ...seat, fresh: false }) }, [seat, code])
 
-  // My grid comes from the server; refetch it when a new game starts.
+  // My grid, score and power-ups come from the server, so a refresh or a new phone brings everything back.
   const fetchMe = async () => {
     try {
       const r = await post({ action: 'me', code, pid: seat.pid, token: seat.token })
@@ -35,7 +38,6 @@ export default function Player({ code }) {
     }
   }
   useEffect(() => { if (seat) fetchMe() }, [seat, room?.round]) // eslint-disable-line react-hooks/exhaustive-deps
-  // If the first try failed (no connection), keep trying until the grid arrives; and refresh it on coming back.
   useEffect(() => {
     if (!seat || removed) return
     const t = setInterval(() => { if (!grid) fetchMe() }, 3000)
@@ -54,99 +56,97 @@ export default function Player({ code }) {
   const status = room?.status
   const cur = room?.current // { n, num } while playing
   const live = status === 'playing' && cur && !ck.over
-  const waitingNext = live && ck.n > cur.n // the timer moved on; the new number is on its way
-  const myBox = live && grid ? grid.placed?.[cur.n] ?? -1 : -1
-  const hand = live && grid && myBox < 0 ? cur.num : 0
-  const spots = useMemo(() => (hand && grid ? placesFor(grid.cells, hand) : []), [hand, grid])
+  const waitingNext = live && ck.n > cur.n
+  const done = live && grid ? grid.placed?.[cur.n] != null || !!grid.skipped?.[cur.n] : false
+  const hand = live && grid && !done && !waitingNext ? cur.num : 0
+  const hidden = !!room?.hidden
   const me = room?.table?.find((r) => r.id === seat?.pid)
-  const points = grid ? lines(grid.cells).count : 0
+  const points = grid?.points || 0
+  const shownPoints = useCountUp(points)
+  const powers = grid?.powers || { double: POWER.double, empty: POWER.empty }
+  const removable = useMemo(() => (erasing && grid && room ? grid.cells.map((v, i) => (v && !room.start[i] && !inScoredLine(grid.scored, i) ? i : -1)).filter((i) => i >= 0) : null), [erasing, grid, room])
+  const feat = useFeatured(room)
 
-  // A new number: ding and buzz. The last one: tell them if it didn't go in.
-  useChange(cur?.n, (n, old) => {
-    if (!n) return
-    ding('call'); buzz(40)
-    if (old && grid && grid.placed?.[old] == null && room.calls[old - 1]) toast(`${room.calls[old - 1]} wasn’t placed, so it’s skipped.`, '', '⏭️', 2600)
+  // A new number: ding and buzz. Double Trouble switches itself off if the last number ran out (it's kept for later).
+  useChange(cur?.n, (n) => {
+    setArmed(false); setLast(-1)
+    if (n) { ding('call'); buzz(40) }
   })
-  // Lightning round: a pop-up when it starts, ticking in the last 3 seconds of each number.
   useLightningSounds(ck, status === 'playing')
-  useChange(ck.lightning, (z) => { if (z && !ck.over && status === 'playing') { toast(`Lightning round! The last ${LIGHTNING} numbers come every ${room.fast / 1000} seconds.`, 'warn', '⚡', 4500); buzz([80, 60, 80]) } })
-  // Someone new takes the lead.
-  const leader = leaderOf(room)
-  useChange(leader?.id, (id, old) => {
-    if (!id || old === undefined || status !== 'playing') return
-    toast(id === seat.pid ? `You’re in the lead with ${leader.lines} points!` : `${leader.name} takes the lead with ${leader.lines} points.`, id === seat.pid ? 'good' : '', '👑', 3000)
+  useChange(ck.lightning, (z) => { if (z && !ck.over && status === 'playing') { toast(`Lightning round! The last ${LIGHTNING} numbers come every ${room.fast / 1000} seconds.`, 'warn', '⚡', 4000); buzz([80, 60, 80]) } })
+  useChange(hidden, (h) => { if (h && status === 'playing') toast(`Leaderboard hidden for the last ${HIDE_LAST} numbers. Keep going!`, '', '🙈', 3500) })
+  // My rank moved: a small ▲/▼ next to it.
+  useChange(me?.place, (p, old) => {
+    if (!p || !old || p === old || status !== 'playing') return
+    setRankFx({ up: p < old, by: Math.abs(p - old), key: Date.now() })
+    setTimeout(() => setRankFx(null), 2500)
   })
-  // The timer says a new number is due: fetch it straight away instead of waiting for the next poll.
   useEffect(() => { if (room?.current && ck.n > room.current.n) refresh() }, [ck.n]) // eslint-disable-line react-hooks/exhaustive-deps
   useChange(status, (s) => {
-    if (s === 'ended') { setPop('results'); ding('win') }
+    if (s === 'ended') { setPop('results'); setArmed(false); setErasing(false); ding('win'); fetchMe() }
     if (s === 'playing') setPop(null)
   })
+  useEffect(() => { if (!live) { setErasing(false) } }, [live])
 
-  async function place(cell) {
+  function showGain(labels) {
+    const key = Date.now()
+    setGains((a) => [...a, ...labels.map((t, i) => ({ key: `${key}-${i}`, t, d: i * 450 }))])
+    setTimeout(() => setGains((a) => a.filter((g) => !g.key.startsWith(`${key}-`))), 2600 + labels.length * 450)
+  }
+
+  function nope(cell) {
+    setBad(cell); buzz(90); setTimeout(() => setBad(-1), 500)
+  }
+
+  async function tapCell(cell) {
     if (!live || busy.current) return
+    if (erasing) return erase(cell)
+    if (!hand) return
+    if (grid.cells[cell] || !canPlace(grid.cells, cell, hand)) return nope(cell) // a quiet shake; no hint where it would fit
     const n = cur.n
-    const num = cur.num
     const before = grid
     const cells = grid.cells.slice()
-    const was = grid.placed?.[n]
-    if (was != null) cells[was] = 0
-    if (cell >= 0) {
-      if (cells[cell] || !placesFor(cells, num).includes(cell)) {
-        setBad(cell); buzz(120); setTimeout(() => setBad(-1), 550)
-        toast(cells[cell] ? 'That box is already filled.' : `${num} can’t go there. Rows go up →, columns go up ↓.`, 'bad', '🚫', 2600)
-        return
-      }
-      cells[cell] = num
-    }
-    const placed = { ...grid.placed }
-    if (cell >= 0) placed[n] = cell; else delete placed[n]
-    const oldDone = lines(grid.cells)
-    setGrid({ ...grid, cells, placed }) // show it straight away
+    cells[cell] = hand
+    setGrid({ ...grid, cells, placed: { ...grid.placed, [n]: cell } })
+    setLast(cell)
     busy.current = true
     try {
-      const r = await post({ action: 'place', code, pid: seat.pid, token: seat.token, n, cell })
+      const r = await post({ action: 'place', code, pid: seat.pid, token: seat.token, n, cell, double: armed })
       noteServerTime(r.now)
       setGrid({ ...r.grid, round: grid.round })
-      if (r.gained > 0) {
-        const nowDone = lines(r.grid.cells)
-        const what = [...nowDone.rows.map((d, i) => d && !oldDone.rows[i] && `Row ${i + 1}`), ...nowDone.cols.map((d, i) => d && !oldDone.cols[i] && `Column ${i + 1}`)].filter(Boolean)
-        toast(`+${r.gained} ${r.gained === 1 ? 'point' : 'points'}! ${what.join(' and ')} done.`, 'good', '🎉', 3200)
+      setArmed(false)
+      if (r.earned?.total) {
+        showGain(r.labels)
         ding('win'); buzz([60, 40, 60])
       }
     } catch (e) {
-      setGrid(before)
-      toast(e.message, 'bad', '⚠️', 3200)
+      setGrid(before); setLast(-1)
+      if (/fit/.test(e.message)) nope(cell)
+      else toast(e.message, 'bad', '⚠️', 2600)
     } finally { busy.current = false }
   }
 
-  // Drag and drop with fingers or a mouse. A short press without moving counts as a tap.
-  function startDrag(e, from) {
-    if (!live) return
-    if (from !== 'tray' && from !== myBox) return
-    e.preventDefault()
-    const sx = e.clientX
-    const sy = e.clientY
-    let moved = false
-    const move = (ev) => {
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 8) return
-      moved = true
-      setDrag({ x: ev.clientX, y: ev.clientY, from })
-    }
-    const up = (ev) => {
-      removeEventListener('pointermove', move)
-      removeEventListener('pointerup', up)
-      removeEventListener('pointercancel', up)
-      setDrag(null)
-      if (!moved) { if (from !== 'tray') place(-1); return } // tap on my number: take it back
-      const el = document.elementFromPoint(ev.clientX, ev.clientY)
-      const target = el?.closest?.('[data-cell]')
-      if (target) { const i = Number(target.dataset.cell); if (i !== from) place(i) }
-      else if (el?.closest?.('[data-tray]') && from !== 'tray') place(-1)
-    }
-    addEventListener('pointermove', move)
-    addEventListener('pointerup', up)
-    addEventListener('pointercancel', up)
+  async function skip() {
+    if (!hand || busy.current) return
+    busy.current = true
+    try {
+      const r = await post({ action: 'pass', code, pid: seat.pid, token: seat.token, n: cur.n })
+      noteServerTime(r.now)
+      setGrid({ ...r.grid, round: grid.round })
+      setArmed(false)
+    } catch (e) { toast(e.message, 'bad', '⚠️', 2600) } finally { busy.current = false }
+  }
+
+  async function erase(cell) {
+    if (!removable?.includes(cell)) return nope(cell)
+    busy.current = true
+    try {
+      const r = await post({ action: 'empty', code, pid: seat.pid, token: seat.token, cell })
+      noteServerTime(r.now)
+      setGrid({ ...r.grid, round: grid.round })
+      setErasing(false)
+      buzz(50)
+    } catch (e) { toast(e.message, 'bad', '⚠️', 2600) } finally { busy.current = false }
   }
 
   if (!seat) return null
@@ -163,8 +163,9 @@ export default function Player({ code }) {
   if (!room) return <div className="page center" style={{ paddingTop: '25vh' }}><h2>Room not found</h2><p className="muted">{error}</p><button className="btn" onClick={() => navigate('/')}>Back</button></div>
 
   const ended = status === 'ended' || (status === 'playing' && ck.over)
-  const podium = (room.table || []).filter((r) => r.place && r.place <= 3)
   const myPlace = me?.place
+  const top = (room.table || []).filter((r) => r.place).slice(0, 3)
+  const badges = Object.keys(grid.ach || {}).filter((k) => ACHIEVEMENTS[k])
 
   return (
     <div className="page fit wingo-player">
@@ -172,68 +173,116 @@ export default function Player({ code }) {
       {offline && <div className="banner">Reconnecting… your moves are saved.</div>}
       <div className="row between">
         <Logo />
-        <div className="row" style={{ gap: 6 }}>
+        <div className="row" style={{ gap: 6, position: 'relative' }}>
           <span className="pill" data-testid="me-name">{seat.name}</span>
-          <span className="pill good" data-testid="points">⭐ {points} {points === 1 ? 'point' : 'points'}</span>
+          <span className="pill score" data-testid="points">⭐ <strong className="mono">{shownPoints}</strong></span>
+          <div className="gains" aria-live="polite">
+            {gains.map((g) => <span key={g.key} className="gain" style={{ animationDelay: `${g.d}ms` }} data-testid="gain">{g.t}</span>)}
+          </div>
         </div>
       </div>
 
-      <div className={`card deal ${live && ck.lightning ? 'zap' : ''}`} ref={tray} data-tray>
+      <div className={`card deal ${live && ck.lightning ? 'zap' : ''}`}>
         {status === 'lobby' && (
           <div className="col center" style={{ gap: 4, width: '100%' }}>
             <strong style={{ fontSize: '1.1rem' }}>Waiting for the host to start…</strong>
-            <span className="small muted">👥 {room.table.length} in · {room.total} numbers · {room.per / 1000} s each{room.lightning ? ` · ⚡ last ${LIGHTNING} faster` : ''}</span>
+            <span className="small muted">👥 {room.count} in · {room.total} numbers · {room.per / 1000} s each{room.lightning ? ` · ⚡ last ${LIGHTNING} faster` : ''}</span>
           </div>
         )}
         {live && (
           <>
-            <div className="col" style={{ gap: 2, alignItems: 'center', minWidth: 70 }}>
+            <div className="col" style={{ gap: 2, alignItems: 'center', minWidth: 64 }}>
               <span className="tiny muted" style={{ fontWeight: 800 }}>{ck.lightning ? '⚡ FAST' : 'NUMBER'}</span>
               <strong className="mono" style={{ fontSize: '1.05rem' }} data-testid="deal-count">{cur.n} / {room.total}</strong>
             </div>
-            <div className="grow col" style={{ gap: 6, alignItems: 'center' }}>
+            <div className="grow col" style={{ alignItems: 'center' }}>
               {hand ? (
-                <Chip n={cur.num} size={64} className={`hand ${drag?.from === 'tray' ? 'lifted' : ''}`} onPointerDown={(e) => startDrag(e, 'tray')} data-testid="hand" style={{ touchAction: 'none' }} />
+                <Chip n={cur.num} size={68} className={`hand ${armed ? 'armed' : ''}`} data-testid="hand" />
               ) : (
-                <span className="small" style={{ fontWeight: 700 }} data-testid="placed-note">✅ {cur.num} placed. Tap it to take it back, or drag it.</span>
+                <span className="small" style={{ fontWeight: 700 }} data-testid="placed-note">{grid.skipped?.[cur.n] ? `⏭️ You skipped ${cur.num}.` : waitingNext ? 'Next number…' : `✅ ${cur.num} placed.`}</span>
               )}
-              {hand && !spots.length && <span className="small warnline" data-testid="no-fit">No box fits {cur.num}. It’ll be skipped.</span>}
             </div>
-            <div className="col" style={{ gap: 2, alignItems: 'center', minWidth: 70 }}>
+            <div className="col" style={{ gap: 2, alignItems: 'center', minWidth: 64 }}>
               <span className="tiny muted" style={{ fontWeight: 800 }}>{ck.paused ? 'PAUSED' : 'TIME'}</span>
-              <strong className="mono" style={{ fontSize: '1.3rem' }} data-testid="time-left">{ck.paused ? '⏸' : waitingNext ? 0 : Math.ceil(ck.left / 1000)}</strong>
+              <strong className="mono" style={{ fontSize: '1.5rem' }} data-testid="time-left">{ck.paused ? '⏸' : waitingNext ? 0 : Math.ceil(ck.left / 1000)}</strong>
             </div>
           </>
         )}
         {ended && (
           <div className="col center" style={{ gap: 2, width: '100%' }}>
-            <strong style={{ fontSize: '1.1rem' }}>{myPlace && myPlace <= 3 ? `${PLACES[myPlace].medal} You’re ${myPlace === 1 ? 'the Full House' : PLACES[myPlace].name.toLowerCase()}!` : 'Game over'}</strong>
-            <span className="small muted">You finished with {points} {points === 1 ? 'point' : 'points'}{myPlace ? `, #${myPlace} of ${room.table.length}` : ''}.</span>
+            <strong style={{ fontSize: '1.1rem' }}>Game over</strong>
+            <span className="small muted">You finished with {points} points{myPlace ? `, #${myPlace} of ${room.count}` : ''}.</span>
           </div>
         )}
       </div>
       {live && <TimerBar left={waitingNext ? 0 : ck.left} per={ck.len || room.per} paused={ck.paused} lightning={ck.lightning} />}
 
+      {/* One line kept free for the live pop-ups, so they never cover the number, the timer, the grid or the power-ups. */}
+      <div className="featslot" aria-live="polite">{feat && <div key={feat.key} className="feat" data-testid="feat">{feat.text}</div>}</div>
+
       <div className="gridwrap">
-        <Grid cells={drag && drag.from !== 'tray' ? grid.cells.map((v, i) => (i === drag.from ? 0 : v)) : grid.cells} start={room.start} hand={drag ? cur?.num : hand} mine={drag ? -1 : myBox} bad={bad} onCell={live && hand ? (i) => place(i) : undefined} onCellDown={live ? (e, i) => i === myBox && startDrag(e, i) : undefined} />
+        <Grid cells={grid.cells} start={room.start} scored={grid.scored} mine={last} bad={bad} pick={removable} onCell={live && (hand || erasing) ? tapCell : undefined} />
       </div>
 
-      <div className="row between small">
-        <span className="muted">{live ? 'Rows go up → · Columns go up ↓ · 1 point per full line' : me ? `Rank #${me.place ?? '–'} · ${room.table.length} players` : ''}</span>
-        <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ How to play</button>
+      <div className="powers" data-testid="powers">
+        {erasing ? (
+          <>
+            <span className="small grow" data-testid="erase-note">🧽 Tap one of your own numbers to clear it.</span>
+            <button className="btn sm ghost" onClick={() => setErasing(false)} data-testid="erase-cancel">Cancel</button>
+          </>
+        ) : (
+          <>
+            <button
+              className={`power dt ${armed ? 'on' : ''}`}
+              disabled={!live || !hand || !powers.double}
+              onClick={() => setArmed((a) => !a)}
+              data-testid="pw-double"
+              aria-pressed={armed}
+            >
+              <span className="ic">⚡</span>
+              <span className="lbl">{armed ? 'Double on · tap to cancel' : 'Double Trouble'}</span>
+              <span className="uses">{powers.double}/{POWER.double}</span>
+            </button>
+            <button className="power ec" disabled={!live || !powers.empty || !grid.cells.some((v, i) => v && !room.start[i] && !inScoredLine(grid.scored, i))} onClick={() => { setArmed(false); setErasing(true) }} data-testid="pw-empty">
+              <span className="ic">🧽</span>
+              <span className="lbl">Empty Cell</span>
+              <span className="uses">{powers.empty}/{POWER.empty}</span>
+            </button>
+            <button className="power skip" disabled={!hand} onClick={skip} data-testid="skip">
+              <span className="ic">⏭️</span>
+              <span className="lbl">Skip</span>
+            </button>
+          </>
+        )}
       </div>
 
-      {drag && <Chip n={cur.num} size={64} className="dragging" style={{ left: drag.x, top: drag.y }} />}
+      <div className="rankstrip small" data-testid="rank">
+        {hidden ? (
+          <span className="grow muted">🙈 Leaderboard hidden for the final {HIDE_LAST} numbers</span>
+        ) : (
+          <>
+            <span className="myrank">
+              {myPlace ? <>#{myPlace}<span className="muted"> of {room.count}</span></> : <span className="muted">Not ranked yet</span>}
+              {rankFx && <i key={rankFx.key} className={`rankfx ${rankFx.up ? 'up' : 'down'}`}>{rankFx.up ? '▲' : '▼'}{rankFx.by}</i>}
+            </span>
+            <span className="tops grow">
+              {top.map((r) => <span key={r.id} className={`top ${r.id === seat.pid ? 'me' : ''}`}>{r.place}. {r.name.split(' ')[0]} {r.points}</span>)}
+            </span>
+          </>
+        )}
+        <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ How</button>
+      </div>
+      {badges.length > 0 && <div className="badges tiny">{badges.map((k) => <span key={k} className="badge" title={ACHIEVEMENTS[k].rule}>{ACHIEVEMENTS[k].emoji} {ACHIEVEMENTS[k].name}</span>)}</div>}
 
       {pop === 'welcome' && (
         <Modal onClose={() => setPop(null)} testid="welcome">
           <div className="icon">🧩</div>
           <h2>You’re in, {seat.name}!</h2>
           <ul className="small" style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <li>Everyone gets the same numbers, one at a time.</li>
-            <li>Drag each number into an empty box, or tap a glowing box.</li>
-            <li>Each row must go up left to right, and each column top to bottom.</li>
-            <li>Every full row or column is 1 point. Most points when time runs out wins.</li>
+            <li>Everyone gets the same number every {room.per / 1000} seconds. Tap an empty box to place it, or skip it.</li>
+            <li>Rows must go up left to right, columns top to bottom. Once placed, a number stays.</li>
+            <li>A full row or column is 50 points. Both with one number: 130.</li>
+            <li>⚡ Double Trouble (once) doubles one move. 🧽 Empty Cell (twice) clears one of your numbers.</li>
           </ul>
           <div className="actions">
             <button className="btn ghost" onClick={() => { setPop(null); setTut(true) }}>▶ Watch how (1 min)</button>
@@ -242,20 +291,23 @@ export default function Player({ code }) {
         </Modal>
       )}
 
-      {pop === 'results' && (
-        <Modal onClose={() => setPop(null)} testid="results">
-          {myPlace && myPlace <= 3 && <Confetti count={90} />}
-          <div className="icon">{myPlace && myPlace <= 3 ? PLACES[myPlace].emoji : '🏁'}</div>
-          <h2>{myPlace === 1 ? 'Full House! You won!' : myPlace === 2 ? 'Second place!' : myPlace === 3 ? 'Third place!' : 'Time’s up!'}</h2>
-          <p className="center muted">You got {points} {points === 1 ? 'point' : 'points'}{myPlace ? ` and came #${myPlace}` : ''}.</p>
-          <ol className="list podium-list">
-            {podium.map((r) => <li key={r.id}><span>{PLACES[r.place].medal}</span><strong className="grow">{r.name}</strong><span className="pill">{r.lines} pts</span></li>)}
-            {!podium.length && <li>Nobody finished a line this time.</li>}
-          </ol>
-          <button className="btn primary block" onClick={() => setPop(null)}>Close</button>
-        </Modal>
-      )}
+      {pop === 'results' && <Results room={room} me={me} points={points} onClose={() => setPop(null)} />}
       {tut && <Tutorial onClose={() => setTut(false)} />}
     </div>
+  )
+}
+
+function Results({ room, me, points, onClose }) {
+  const shown = useReveal(true)
+  const myPlace = me?.place
+  const mine = shown >= 3 && myPlace && myPlace <= 3
+  return (
+    <Modal onClose={onClose} testid="results">
+      {mine && <Confetti count={90} />}
+      <h2>{shown < 3 ? 'And the winners are…' : myPlace === 1 ? 'You won! 🏆' : myPlace === 2 ? 'Second place!' : myPlace === 3 ? 'Third place!' : 'Time’s up!'}</h2>
+      <Podium rows={room.table} shown={shown} />
+      <p className="center muted small">You got {points} points{myPlace ? ` and came #${myPlace} of ${room.count}` : ''}.</p>
+      <button className="btn primary block" onClick={onClose}>Close</button>
+    </Modal>
   )
 }

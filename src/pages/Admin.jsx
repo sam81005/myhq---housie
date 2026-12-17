@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { PLACES, gameLength, lines, mmss } from '../../lib/wingo.js'
+import { ACHIEVEMENTS, HIDE_LAST, PLACES, POWER, gameLength, mmss } from '../../lib/wingo.js'
 import { adminKeyFor, load, navigate, playerLink, post, save, screenLink, useRoom } from '../api.js'
-import { Chip, Confirm, CopyButton, Dealt, Grid, Logo, Modal, Spinner, TimerBar, ding, speak, useChange, useClock, useShoutouts, useToasts } from '../ui.jsx'
+import { Chip, Confirm, CopyButton, Dealt, Grid, Logo, Modal, Spinner, TimerBar, ding, speak, useChange, useClock, useFeatured, useToasts } from '../ui.jsx'
 import { Settings } from './Host.jsx'
 
 export default function Admin({ code }) {
@@ -44,7 +44,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   const [filter, setFilter] = useState('')
   const [next, setNext] = useState(null) // new-game settings { per, total }
   const ck = useClock(room)
-  const shouts = useShoutouts(room, 60000)
+  const feat = useFeatured(room)
 
   useEffect(() => { if (error && /admin link/i.test(error)) onBadKey() }, [error]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -76,7 +76,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   const onlineCut = Date.now() - 70000
   const online = live.filter((p) => (room.seen[p.id] ?? p.joinedAt) > onlineCut).length
   const byId = Object.fromEntries(room.table.map((r) => [r.id, r]))
-  const sorted = [...room.table, ...room.players.filter((p) => p.removed).map((p) => ({ id: p.id, name: p.name, removed: true, lines: 0 }))]
+  const sorted = [...room.table, ...room.players.filter((p) => p.removed).map((p) => ({ id: p.id, name: p.name, removed: true, points: 0 }))]
   const shown = sorted.filter((p) => p.name.toLowerCase().includes(filter.toLowerCase()))
   const viewed = view && room.players.find((p) => p.id === view)
   const cur = room.current
@@ -121,7 +121,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
                   </div>
                 </>
               )}
-              {ended && <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>🏁 Game over. {room.table[0]?.lines ? `${room.table.filter((r) => r.place === 1).map((r) => r.name).join(' & ')} won the Full House with ${room.table[0].lines} points.` : 'Nobody finished a line.'}</div>}
+              {ended && <div style={{ fontWeight: 800, fontSize: '1.2rem' }}>🏁 Game over. {room.table[0]?.place ? `${room.table[0].name} won with ${room.table[0].points} points.` : 'Nobody played this time.'}</div>}
             </div>
             <div className="col" style={{ minWidth: 230, gap: 8 }}>
               {status === 'lobby' && <button className="btn primary big" onClick={() => act({ action: 'start' }, 'Game started. Numbers come on their own now.')} disabled={busy} data-testid="start">▶️ Start game</button>}
@@ -151,10 +151,10 @@ function AdminRoom({ code, adminKey, onBadKey }) {
               </div>
               <div className="col grow small muted" style={{ gap: 6, minWidth: 220 }}>
                 <b style={{ color: 'var(--text)' }}>How it’s scored</b>
-                <span>Each full row or column is 1 point (12 at most).</span>
-                <span>When time runs out: most points is 🏠 Full House (1st), then 🥈 2nd and 🥉 3rd.</span>
-                <span>Tie on points? Whoever got there first is ahead, by the shared timer.</span>
-                <span>Someone fills the whole grid? The game ends after that number.</span>
+                <span>Full row or column: 50. Both with one number: 130. ⚡ Double Trouble doubles one move (260).</span>
+                <span>Bonuses: 🐦 Early Bird +20 (a line in the first 5 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines, no Empty Cell).</span>
+                <span>Players don’t see the leaderboard for the last {HIDE_LAST} numbers. You always do.</span>
+                <span>Ties: more lines, then more double-line moves, then fewer power-ups, then who got there first.</span>
               </div>
             </div>
           </div>
@@ -162,16 +162,17 @@ function AdminRoom({ code, adminKey, onBadKey }) {
 
         <div className="admin-side">
           <div className="card" style={{ padding: 12, flex: 'none' }}>
-            <h2 style={{ marginBottom: 6 }}>🔥 Shout-outs</h2>
-            {shouts.length ? (
+            <h2 style={{ marginBottom: 6 }}>🔥 Live scores</h2>
+            {feat && <div className="feat" style={{ marginBottom: 6 }} data-testid="admin-feat">Pop-up on every phone: {feat.text}</div>}
+            {room.events?.length ? (
               <ul className="list compact" data-testid="admin-shouts">
-                {shouts.slice(0, 5).map((x) => <li key={x.key}><span>🔥</span><span className="grow"><b>{x.name}</b> finished {x.what}</span><span className="pill">{x.lines} {x.lines === 1 ? "point" : "points"}</span></li>)}
+                {room.events.slice(0, 5).map((x) => <li key={`${x.id}-${x.at}`}><span className="grow"><b>{x.name}</b></span><span className="small" style={{ fontWeight: 800, color: '#ffe39a' }}>{x.labels.join(' · ')}</span></li>)}
               </ul>
-            ) : <p className="small muted" style={{ margin: 0 }}>When someone finishes a row or column, it pops up here and on the big screen.</p>}
+            ) : <p className="small muted" style={{ margin: 0 }}>Every score shows up here as it happens.</p>}
           </div>
           <div className="card fillcard" style={{ padding: 12 }}>
             <div className="row between" style={{ marginBottom: 6 }}>
-              <h2 style={{ margin: 0 }}>Leaderboard <span data-testid="admin-player-count">{live.length}</span></h2>
+              <h2 style={{ margin: 0 }}>Leaderboard <span data-testid="admin-player-count">{live.length}</span>{room.hidden && <span className="pill warn" style={{ marginLeft: 6 }} title="Players can't see the leaderboard during the last numbers">🙈 hidden from players</span>}</h2>
               <span className="small muted"><span className="dot on" /> {online} online</span>
             </div>
             <input className="input" style={{ padding: '6px 10px', fontSize: '0.9rem', marginBottom: 6, flex: 'none' }} placeholder="Search names" value={filter} onChange={(e) => setFilter(e.target.value)} />
@@ -181,7 +182,8 @@ function AdminRoom({ code, adminKey, onBadKey }) {
                   <span className="mono" style={{ width: 28, fontWeight: 800 }}>{p.removed ? '' : p.place && p.place <= 3 ? PLACES[p.place].medal : p.place ? `#${p.place}` : '–'}</span>
                   <span className={`dot ${!p.removed && (room.seen[p.id] ?? 0) > onlineCut ? 'on' : ''}`} />
                   <span className="grow" style={{ fontWeight: 600 }}>{p.name}</span>
-                  {!p.removed && <span className="pill" data-testid={`points-${p.name}`}>{p.lines} pt{p.lines === 1 ? '' : 's'}</span>}
+                  {!p.removed && <span className="tiny muted" title="lines · power-ups used">{p.lines}▦{p.powers ? ` · ${p.powers}⚡` : ''}</span>}
+                  {!p.removed && <span className="pill" data-testid={`points-${p.name}`}>{p.points}</span>}
                   {!p.removed && <button className="btn sm" onClick={() => setView(p.id)} data-testid={`grid-${p.name}`}>Grid</button>}
                   {!p.removed && <button className="btn sm ghost" title="Same person on a new phone or browser: get a one-time rejoin code" onClick={async () => { const r = await act({ action: 'newPhone', pid: p.id }); if (r) setAsk({ kind: 'moveCode', name: r.name, code: r.moveCode }) }} disabled={busy} data-testid={`newphone-${p.name}`}>📱</button>}
                   {p.removed
@@ -198,11 +200,14 @@ function AdminRoom({ code, adminKey, onBadKey }) {
       {viewed && (
         <Modal onClose={() => setView(null)} testid="grid-view">
           <h2>{viewed.name}’s grid</h2>
-          <p className="center muted" style={{ margin: 0 }}>{byId[viewed.id]?.lines ?? 0} points{byId[viewed.id]?.place ? ` · #${byId[viewed.id].place}` : ''}</p>
+          <p className="center muted" style={{ margin: 0 }}>{byId[viewed.id]?.points ?? 0} points · {byId[viewed.id]?.lines ?? 0} lines{byId[viewed.id]?.place ? ` · #${byId[viewed.id].place}` : ''}</p>
           <div style={{ width: 'min(320px, 100%)', margin: '0 auto' }}>
-            <Grid cells={room.grids[viewed.id]?.cells ?? room.start} start={room.start} testid="viewed-grid" />
+            <Grid cells={room.grids[viewed.id]?.cells ?? room.start} start={room.start} scored={room.grids[viewed.id]?.scored} testid="viewed-grid" />
           </div>
-          <p className="tiny muted center" style={{ margin: 0 }}>{lines(room.grids[viewed.id]?.cells ?? room.start).count} full lines. Grey numbers were there from the start.</p>
+          <p className="tiny muted center" style={{ margin: 0 }}>
+            ⚡ Double Trouble {room.grids[viewed.id]?.powers?.double ?? POWER.double} left · 🧽 Empty Cell {room.grids[viewed.id]?.powers?.empty ?? POWER.empty} left
+            {Object.keys(room.grids[viewed.id]?.ach || {}).map((k) => ACHIEVEMENTS[k] && ` · ${ACHIEVEMENTS[k].emoji} ${ACHIEVEMENTS[k].name}`)}
+          </p>
           <button className="btn primary block" onClick={() => setView(null)}>Close</button>
         </Modal>
       )}

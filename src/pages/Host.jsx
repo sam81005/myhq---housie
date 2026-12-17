@@ -27,7 +27,7 @@ export default function Host() {
   const [title, setTitle] = useState('myHQ Wingo')
   const [per, setPer] = useState(DEFAULT_PER)
   const [total, setTotal] = useState(DEFAULT_TOTAL)
-  const [lightning, setLightning] = useState(true)
+  const [lightning, setLightning] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

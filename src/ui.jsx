@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clock } from '../lib/wingo.js'
-import { SIZE, canPlace, lines, numColor } from '../lib/wingo.js'
+import { SIZE, lines, numColor } from '../lib/wingo.js'
 
 export function Chip({ n, size = 56, className = '', style, ...rest }) {
   return (
@@ -11,27 +11,27 @@ export function Chip({ n, size = 56, className = '', style, ...rest }) {
 }
 
 /**
- * A Wingo grid. cells: 25 numbers (0 = empty). start: the shared starting grid (shown as fixed).
- * hand: the number being placed, so boxes where it can go light up. mine: the box holding the
- * current number (it can still move). bad: a box to shake red. finger: a box to point at (tutorial).
+ * A Wingo grid. cells: 36 numbers (0 = empty). start: the shared starting grid (shown as fixed).
+ * Empty boxes all look the same: there are no hints about where a number fits.
+ * scored: { rows, cols } already scored (gold). mine: the box that just got a number. bad: a box to shake.
+ * pick: boxes that can be chosen right now (Empty Cell). finger: a box to point at (tutorial).
  */
-export function Grid({ cells, start, hand, mine = -1, bad = -1, finger = -1, onCell, onCellDown, small, glow, testid = 'grid' }) {
-  const done = lines(cells)
-  const ok = hand ? cells.map((_, i) => canPlace(cells, i, hand)) : []
+export function Grid({ cells, start, scored, mine = -1, bad = -1, finger = -1, pick, onCell, small, glow, testid = 'grid' }) {
+  const done = scored ? null : lines(cells)
   return (
-    <div className={`wgrid ${small ? 'small' : ''}`} data-testid={testid} role="grid" aria-label="Your grid" style={{ '--size': SIZE }}>
+    <div className={`wgrid ${small ? 'small' : ''} ${pick ? 'picking' : ''}`} data-testid={testid} role="grid" aria-label="Your grid" style={{ '--size': SIZE }}>
       {cells.map((v, i) => {
         const r = Math.floor(i / SIZE)
         const c = i % SIZE
-        const inLine = done.rows[r] || done.cols[c]
+        const inLine = scored ? scored.rows.includes(r) || scored.cols.includes(c) : done.rows[r] || done.cols[c]
         const cls = [
           'cell',
           v ? 'filled' : 'empty',
-          start?.[i] ? 'fixed' : '',
+          start?.[i] ? 'fixed' : v ? 'own' : '',
           i === mine ? 'mine' : '',
-          hand && !v ? (ok[i] ? 'can' : 'cannot') : '',
           inLine ? 'line' : '',
           i === bad ? 'bad shake' : '',
+          pick?.includes(i) ? 'pick' : '',
           glow?.includes(i) ? 'glow' : '',
         ].join(' ')
         return (
@@ -42,10 +42,8 @@ export function Grid({ cells, start, hand, mine = -1, bad = -1, finger = -1, onC
             data-cell={i}
             data-testid={`cell-${i}`}
             onClick={onCell ? () => onCell(i) : undefined}
-            onPointerDown={onCellDown ? (e) => onCellDown(e, i) : undefined}
-            disabled={!onCell && !onCellDown}
-            aria-label={v ? `Box ${i + 1}: ${v}` : `Box ${i + 1}: empty`}
-            style={v ? { '--chip': numColor(v) } : undefined}
+            disabled={!onCell}
+            aria-label={v ? `Box ${i + 1}: ${v}${start?.[i] ? ' (fixed)' : ''}` : `Box ${i + 1}: empty`}
           >
             {v ? <span>{v}</span> : null}
             {i === finger && <i className="finger" aria-hidden>👆</i>}
@@ -295,34 +293,83 @@ export function useLightningSounds(ck, on = true) {
 }
 
 /**
- * Shout-outs: watches the leaderboard and returns the moves that just finished a row or column,
- * newest first, each { key, name, what, lines }. Nothing is announced for moves made before the page opened.
+ * The room's live pop-up ("Priya used Double Trouble and earned 260 points!"). The server picks at most one
+ * every ~17 s; this shows it for about 3.5 s, once.
  */
-export function useShoutouts(room, keepMs = 6000) {
-  const seen = useRef(null)
-  const [items, setItems] = useState([])
+export function useFeatured(room, showMs = 3600) {
+  const seen = useRef(new Set())
+  const [item, setItem] = useState(null)
+  const f = room?.feat
   useEffect(() => {
-    const table = room?.table
-    if (!table) return
-    if (!seen.current || seen.current.round !== room.round) {
-      seen.current = { round: room.round, at: Object.fromEntries(table.map((r) => [r.id, r.at || 0])) }
-      return
+    if (!f?.text) return
+    const key = `${f.at}:${f.text}`
+    if (seen.current.has(key)) return
+    seen.current.add(key)
+    const age = serverNow() - f.at
+    if (age > showMs) return
+    setItem({ key, text: f.text })
+    const t = setTimeout(() => setItem((x) => (x?.key === key ? null : x)), showMs - Math.max(0, age))
+    return () => clearTimeout(t)
+  }, [f?.at, f?.text]) // eslint-disable-line react-hooks/exhaustive-deps
+  return item
+}
+
+/** Counts a number up smoothly to its new value. */
+export function useCountUp(value, ms = 700) {
+  const [shown, setShown] = useState(value || 0)
+  const from = useRef(value || 0)
+  useEffect(() => {
+    const start = performance.now()
+    const a = from.current
+    const b = value || 0
+    if (a === b) return
+    let raf
+    const step = (t) => {
+      const k = Math.min(1, (t - start) / ms)
+      const v = Math.round(a + (b - a) * (1 - (1 - k) ** 3))
+      setShown(v)
+      from.current = v
+      if (k < 1) raf = requestAnimationFrame(step)
     }
-    const fresh = table.filter((r) => (r.at || 0) > (seen.current.at[r.id] || 0) && r.gain > 0 && r.what)
-    for (const r of table) seen.current.at[r.id] = Math.max(seen.current.at[r.id] || 0, r.at || 0)
-    if (!fresh.length) return
-    const add = fresh.sort((a, b) => b.at - a.at).map((r) => ({ key: `${r.id}-${r.at}`, name: r.name, what: r.what, lines: r.lines, born: Date.now() }))
-    setItems((a) => [...add, ...a].slice(0, 12))
-  }, [room?.table, room?.round])
-  useEffect(() => {
-    const t = setInterval(() => setItems((a) => (a.some((x) => Date.now() - x.born > keepMs) ? a.filter((x) => Date.now() - x.born <= keepMs) : a)), 1000)
-    return () => clearInterval(t)
-  }, [keepMs])
-  return items
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value, ms])
+  return shown
 }
 
 /** The current leader, for "takes the lead" pop-ups (null when nobody has points). */
 export const leaderOf = (room) => {
-  const top = room?.table?.filter((r) => r.place === 1 && r.lines > 0) || []
+  const top = room?.table?.filter((r) => r.place === 1 && r.points > 0) || []
   return top.length === 1 ? top[0] : null
+}
+
+/** Reveals the podium 3rd, then 2nd, then 1st. Returns how many places are showing (0–3). */
+export function useReveal(on, stepMs = 1400) {
+  const [k, setK] = useState(0)
+  useEffect(() => {
+    if (!on) { setK(0); return }
+    setK(0)
+    const ts = [1, 2, 3].map((i) => setTimeout(() => setK(i), i * stepMs))
+    return () => ts.forEach(clearTimeout)
+  }, [on, stepMs])
+  return k
+}
+
+export function Podium({ rows, shown, unit = 'pts' }) {
+  const by = Object.fromEntries((rows || []).filter((r) => r.place && r.place <= 3).map((r) => [r.place, r]))
+  const order = [2, 1, 3]
+  return (
+    <div className="podium" data-testid="podium">
+      {order.map((pl) => {
+        const r = by[pl]
+        const visible = shown >= 4 - pl
+        return (
+          <div key={pl} className={`step p${pl} ${visible ? 'in' : ''}`} data-testid={`podium-${pl}`}>
+            <div className="who">{visible && r ? <><strong>{r.name}</strong><span className="small">{r.points} {unit}</span></> : <span className="muted">?</span>}</div>
+            <div className="block">{pl === 1 ? '🥇' : pl === 2 ? '🥈' : '🥉'}<span>{pl === 1 ? '1st' : pl === 2 ? '2nd' : '3rd'}</span></div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }

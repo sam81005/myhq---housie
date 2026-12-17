@@ -3,18 +3,20 @@
 A stand-alone number-placing game for office events. No sign-up: players type their name and the room code.
 (This app used to be Housie. That version is saved on the `housie` branch.)
 
-## How Wingo works
+## How Wingo works (v2)
 
-- Everyone gets the **same 6 × 6 grid** with 6 numbers already in (one in every row and column), and the **same numbers**, dealt one at a time on a **shared timer** (12 seconds each by default).
-- Players drag each number into an empty box, or tap a green box. While the number's time runs, they can move it or take it back. When time's up it's locked in.
-- **Each row must go up from left to right, and each column from top to bottom.** Diagonals don't matter. A number can only go where it keeps that order (green boxes show where), and a number that fits nowhere is skipped.
-- **Each full row or column is 1 point** (12 at most).
-- When the timer runs out (40 numbers by default): **most points wins the 🏠 Full House (1st)**, then 🥈 2nd and 🥉 3rd. On equal points, whoever got there first (by the shared timer) is ahead.
-- If someone fills the whole grid, the game ends when that number's time is up (anyone else who finishes on it still counts).
-- **⚡ Lightning round** (on by default): the last 5 numbers come about twice as fast (6 s when the rest are 12 s), with a ticking sound in the last 3 seconds and a red timer.
-- **🔥 Shout-outs:** the moment anyone finishes a row or column, the big screen (and the admin page) pops "Priya finished Row 2!". Phones get a 👑 pop-up when someone takes the lead.
+- Everyone gets the **same 6 × 6 grid** with 6 fixed numbers (one in every row and column), and the **same number every 12 seconds**.
+- Players **tap an empty box** to place it, or **Skip**. Once placed, a number stays. A number not placed in time is gone.
+- **Each row must go up from left to right, and each column from top to bottom.** Diagonals don't count. There are **no hints**: empty boxes all look the same, a wrong box just shakes, and nobody is told when a number fits nowhere.
+- **Points:** a full row or column is **50**; a row and a column with one number is **50 + 50 + 30 = 130**. Each line scores once. Nothing for placing, skipping or wrong taps; no negative points.
+- **Power-ups:** ⚡ **Double Trouble** (once a game) doubles the line points of the next placement (100 or 260). It's used up by a successful placement even if it scores 0; a refused tap or a number that times out keeps it. 🧽 **Empty Cell** (twice a game) clears one of your own numbers, not a fixed one and not one in a scored line. The cleared number is gone for good, and the number being dealt can still be placed.
+- **Bonuses** (once each, never doubled): 🐦 Early Bird +20 (a line within the first 5 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines at the end without using Empty Cell).
+- **Live pop-ups:** the server picks at most one real event every ~17 s (Double Trouble scores, two-line moves, bonuses, a new leader, big climbs), shows it ~3.5 s on every phone and the big screen, and never features the same player twice in a row. Players see their own "+50 ROW COMPLETE" etc. as it happens.
+- **Leaderboard** live on every phone and the big screen, **hidden for the final 5 numbers** (the host still sees it). At the end the podium is revealed **3rd → 2nd → 1st**.
+- **Ties:** points, then lines, then two-line moves, then fewer power-ups used, then who reached their score first (server time), then a fixed random draw. So there are always 3 different winners when 3 or more people played.
+- All scoring, power-ups and timing are checked on the server. The ⚡ lightning round (last 5 numbers faster) is still there but **off by default**.
 
-Numbers go from 1 to 90. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 30 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan.
+Numbers go from 1 to 90. Each round hides a "perfect" grid: the starting numbers come from it, and the deal is its other 30 numbers plus extras that don't fit it, shuffled. So a perfect grid is always possible, but only with luck and a plan. To keep games about equally hard, the server makes 9 deals, plays each quickly with 12 simple bots, and keeps the middle one.
 
 ## The screens
 
@@ -36,9 +38,13 @@ Numbers go from 1 to 90. Each round hides a "perfect" grid: the starting numbers
 
 The game runs on the server's clock, so it keeps going even if the admin tab is closed. To get back in, open `/host` → "Open a room you already made".
 
-## How it plays (`npm run demo`)
+## How it plays (`node scripts/balance.mjs 80 300`)
 
-Simulated games with 30 players (two thirds playing sensibly, one third putting numbers anywhere), 40 numbers each: the winner averages about 6 of 12 points, a typical player gets 3, and someone fills the whole grid in only about 2% of games. (The first version, 5 × 5 with 30 numbers, was too easy: the winner got 7–8 of 10 and a quarter of games had a perfect grid.)
+300 simulated games × 80 players, 40 numbers: a typical player finishes about 4 of 12 lines and scores about 280; the winner usually has about 590 (3rd place about 540); 8% of players score nothing. About 37% of numbers fit nowhere on a player's grid when dealt. Power-ups are worth about 40 points to a careful player. Early Bird is rare (about 0.3% of players), because a line needs 5 placements in a row of 6.
+
+## Tests
+
+`npm test` (rules, server, 31 attack checks, 32 edge cases), `node scripts/load.mjs 100` (100 players at once), `/api/room?selftest=1&pin=…` (a full game against the real database).
 
 ## Setup (Vercel)
 

@@ -1,7 +1,7 @@
 // Edge cases, forced with the in-memory store: node scripts/edgecases.mjs
 import assert from 'node:assert/strict'
 import { handle } from '../lib/server.js'
-import { CELLS, LINES, SIZE, lines, placesFor } from '../lib/wingo.js'
+import { CELLS, LINES, SIZE, canPlace, placesFor } from '../lib/wingo.js'
 import { getStore, resetMemoryStore } from '../lib/store.js'
 
 process.env.WINGO_NO_LIMITS = '1'
@@ -11,8 +11,8 @@ let count = 0
 const ok = (c, m) => { assert.ok(c, m); count++; console.log('✓', m) }
 const post = (b) => handle({ method: 'POST', body: { ms: 5000, ...b } })
 const get = (q) => handle({ method: 'GET', query: q })
-const meta = async (code) => JSON.parse(await s.get(`wg:${code}:meta`))
-const setMeta = (m) => s.set(`wg:${m.code}:meta`, JSON.stringify(m))
+const meta = async (code) => JSON.parse(await s.get(`w2:${code}:meta`))
+const setMeta = (m) => s.set(`w2:${m.code}:meta`, JSON.stringify(m))
 async function room(names, opts = {}, rig) {
   const { code, adminKey: key } = (await post({ action: 'create', pin: 'myhq2026', ...opts })).body
   if (rig) { const m = await meta(code); rig(m); await setMeta(m) }
@@ -47,37 +47,46 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   ok(r2.status === 409, 'no more numbers are dealt after a perfect grid')
   await post({ action: 'end', code, key })
   p = await pub(code)
-  ok(p.status === 'ended' && p.table[0].name === 'Asha' && p.table[0].lines === LINES && p.table[0].place === 1, `Asha wins the Full House with ${LINES} points`)
+  ok(p.status === 'ended' && p.table[0].name === 'Asha' && p.table[0].lines === LINES && p.table[0].place === 1, `Asha wins with all ${LINES} lines (${p.table[0].points} points)`)
+  ok(p.table[0].ach.join() === 'early,hat,master,untouched' || p.table[0].ach.includes('master'), `her badges: ${p.table[0].ach.join(', ')}`)
 }
 
-// 2. Ties: on equal points, whoever got there first is ahead (even on the same number).
+// 2. Ties: same points and lines, so the earlier finish is ahead; 0 points gets no place.
 {
-  const { code, key, ps: [a, b, c] } = await room(['Amit', 'Bela', 'Chetan'], {}, (m) => {
+  const { code, key, ps: [a, b, c, d] } = await room(['Amit', 'Bela', 'Chetan', 'Dev'], {}, (m) => {
     m.start = Array(CELLS).fill(0); for (let i = 0; i < SIZE - 1; i++) m.start[i] = i + 1
-    m.order = [SIZE, SIZE + 1, SIZE + 2, ...Array.from({ length: 37 }, (_, i) => 30 + i)]
+    m.order = [SIZE + 3, SIZE + 4, SIZE + 5, ...Array.from({ length: 37 }, (_, i) => 30 + i)]
   })
   await post({ action: 'start', code, key })
-  await put(code, a, 1, SIZE - 1); await new Promise((r) => setTimeout(r, 5)); await put(code, b, 1, SIZE - 1) // both finish the top row with number 1, Amit first
+  await put(code, a, 1, SIZE - 1); await new Promise((r) => setTimeout(r, 5)); await put(code, b, 1, SIZE - 1)
   await post({ action: 'skip', code, key })
-  await put(code, c, 2, CELLS - 1) // in the last box: no line
-  await post({ action: 'skip', code, key })
+  await put(code, c, 2, CELLS - 1)
+  await post({ action: 'end', code, key })
   const t = (await pub(code)).table
   const place = (name) => t.find((x) => x.name === name).place
-  ok(place('Amit') === 1 && place('Bela') === 2 && place('Chetan') === null, 'Amit and Bela both finish a row on number 1; Amit placed it first so he’s 1st; 0 points gets no place')
+  ok(place('Amit') === 1 && place('Bela') === 2, 'Amit and Bela both score 70 on number 1; Amit got there first so he’s 1st')
+  ok(place('Chetan') === 3 && place('Dev') === null, 'Chetan played (0 points) and still takes 3rd so there are 3 winners; Dev never played and gets no place')
 }
 
-// 3. Moving the number back out of a finished line takes the point away again.
+// 3. A number that fits nowhere: no hint, no auto-skip, the full time, and each wrong try is just refused.
 {
   const { code, key, ps: [a] } = await room(['Asha'], {}, (m) => {
-    m.start = Array(CELLS).fill(0); for (let i = 0; i < SIZE - 1; i++) m.start[i] = i + 1
-    m.order = [9, ...Array.from({ length: 39 }, (_, i) => 30 + i)]
+    m.start = Array(CELLS).fill(0)
+    for (let i = 0; i < CELLS; i++) if (i !== 7 && i !== 14) m.start[i] = 2 * i + 2
+    m.order = [40, ...Array.from({ length: 39 }, (_, i) => 100 - 40 + i)]
   })
   await post({ action: 'start', code, key })
-  let r = await put(code, a, 1, SIZE - 1)
-  ok(r.body.gained === 1, 'finishing a row gives +1')
-  r = await put(code, a, 1, SIZE + 1)
-  ok(r.body.gained === -1 && r.body.grid.lines === 0, 'moving it away takes the point back')
-  ok((await pub(code)).table[0].lines === 0, 'leaderboard follows')
+  const m = await meta(code)
+  ok(!canPlace(m.start, 7, 40) && !canPlace(m.start, 14, 40), 'number 40 fits in neither empty box')
+  let p = await pub(code)
+  ok(!('fits' in p.current) && !('spots' in p.current) && !JSON.stringify(p).includes('noFit'), 'the server sends no “fits anywhere?” information')
+  const r1 = await put(code, a, 1, 7)
+  const r2 = await put(code, a, 1, 14)
+  ok(r1.status === 409 && r2.status === 409 && r1.body.error === 'Doesn’t fit there.', 'both tries are refused with the same neutral message')
+  m.timing.startAt = Date.now() - m.timing.per + 500
+  await setMeta(m)
+  p = await pub(code)
+  ok(p.current.n === 1, 'number 1 is still up with half a second left: no skipping ahead')
 }
 
 // 4. A late joiner gets the starting grid and can play the current number.
@@ -135,7 +144,7 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   ok((await pub(code)).status === 'ended', 'after 35 numbers the game ends on its own')
 }
 
-// 8. Two quick taps: the second move replaces the first, the grid stays in order.
+// 8. Two quick taps: placement is final, so only one goes through.
 {
   const { code, key, ps: [a] } = await room(['Asha'])
   await post({ action: 'start', code, key })
@@ -143,11 +152,11 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   const spots = placesFor(p.start, p.current.num)
   const rs = await Promise.all(spots.slice(0, 2).map((i) => put(code, a, 1, i)))
   const g = (await get({ code, key })).body.grids[a.pid].cells
-  ok(rs.every((r) => r.status === 200) && g.filter((x) => x === p.current.num).length === 1, 'two quick taps leave the number in one box only')
+  ok(rs.filter((r) => r.status === 200).length === 1 && g.filter((x) => x === p.current.num).length === 1, 'two quick taps on different boxes: only the first counts')
 }
 // 9. Lightning round: the last 5 numbers are faster, and a shout-out says what was finished.
 {
-  const { code, key, ps: [a] } = await room(['Asha'], { per: 20, total: 35 }, (m) => {
+  const { code, key, ps: [a] } = await room(['Asha'], { per: 20, total: 35, lightning: true }, (m) => {
     m.start = Array(CELLS).fill(0); for (let i = 0; i < SIZE - 1; i++) m.start[i] = i + 1
     m.order = [...Array.from({ length: 30 }, (_, i) => 30 + i), 9, 70, 71, 72, 73]
   })
@@ -159,9 +168,12 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   let p = await pub(code)
   ok(p.current.n === 31 && p.lightning, 'number 31 of 35 is the first lightning number')
   const r = await put(code, a, 31, SIZE - 1)
-  ok(r.status === 200 && r.body.gained === 1, 'Asha finishes the top row with 9')
+  ok(r.status === 200 && r.body.earned.total === 50, 'Asha finishes the top row with 9: +50')
   p = await pub(code)
-  ok(p.table[0].what === 'Row 1' && p.table[0].gain === 1, 'the big screen gets “Asha finished Row 1”')
+  ok(p.hidden && p.table === null, 'final 5 numbers: the leaderboard is hidden')
+  ok(p.feat?.text === '🔥 Asha just scored 50 points!', 'scoring pop-ups still show while it’s hidden (lead and climb pop-ups don’t)')
+  const adm = (await get({ code, key })).body
+  ok(adm.events[0]?.name === 'Asha' && adm.events[0].labels[0] === '+50 ROW COMPLETE', 'the host still sees “Asha +50 ROW COMPLETE”')
   m.timing.startAt = Date.now() - (30 * 20000 + 10000) - 100 // 10 s later: number 32
   await setMeta(m)
   ok((await pub(code)).current.n === 32, '10 s later, number 32')
@@ -170,7 +182,7 @@ const put = (code, p, n, cell) => post({ action: 'place', code, pid: p.pid, toke
   ok((await pub(code)).status === 'ended', 'the game ends after 30 × 20 s + 5 × 10 s')
 }
 {
-  const { code, key } = await room(['Asha'], { per: 15, total: 40, lightning: false })
-  ok((await meta(code)).timing.fast === 0, 'the lightning round can be switched off')
+  const { code } = await room(['Asha'], { per: 15, total: 40 })
+  ok((await meta(code)).timing.fast === 0, 'the lightning round is off unless the host turns it on')
 }
 console.log(`All ${count} edge cases passed`)

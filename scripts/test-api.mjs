@@ -249,6 +249,8 @@ const skipTo = async (code, key, n) => { while ((await pub(code)).current.n < n)
   await new Promise((r) => setTimeout(r, 1100))
   p = await pub(code)
   ok(/Ravi/.test(p.feat?.text || ''), `17 s later, the next one: “${p.feat?.text}”`)
-  ok(/took the lead/.test(p.feat.text) || /Ravi just scored/.test(p.feat.text), 'Ravi’s 50 + 20 put him ahead, so the lead change is what’s shown')
+  const t = p.table
+  if (!(t[0].name === 'Asha' && t[0].points === t[1].points && !/took the lead/.test(p.feat.text))) console.log('DEBUG', JSON.stringify(t.map((x) => [x.name, x.points, x.place])), p.feat)
+  ok(t[0].name === 'Asha' && t[0].points === t[1].points && !/took the lead/.test(p.feat.text), 'Ravi ties Asha on 70, but Asha got there first, so she stays 1st and there’s no lead pop-up')
 }
 console.log(`All ${count} server tests passed`)

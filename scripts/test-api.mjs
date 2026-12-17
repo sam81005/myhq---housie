@@ -28,14 +28,14 @@ const S0 = { scored: { rows: [], cols: [] }, lines: 0, ach: {} }
 const both = Array(CELLS).fill(0)
 for (let c = 0; c < SIZE; c++) both[at(0, c)] = c + 1
 for (let r = 1; r < SIZE; r++) both[at(r, SIZE - 1)] = 10 * r
-let e = scorePlacement(S0, both, at(0, SIZE - 1), { n: 9 }).earned
+let e = scorePlacement(S0, both, at(0, SIZE - 1), { n: 15 }).earned
 ok(e.base === 130 && e.total === 130, 'row and column with one placement: 50 + 50 + 30 = 130')
-e = scorePlacement(S0, both, at(0, SIZE - 1), { n: 9, double: true }).earned
+e = scorePlacement(S0, both, at(0, SIZE - 1), { n: 15, double: true }).earned
 ok(e.base === 260, 'the same with Double Trouble: 260')
 e = scorePlacement(S0, both, at(0, SIZE - 1), { n: 3, double: true }).earned
 ok(e.base === 260 && e.bonus === 20 && e.total === 280, 'Early Bird +20 is added on top and is not doubled')
-const st = scorePlacement(S0, both, at(0, SIZE - 1), { n: 9 }).state
-e = scorePlacement(st, both, at(0, SIZE - 1), { n: 10 }).earned
+const st = scorePlacement(S0, both, at(0, SIZE - 1), { n: 15 }).state
+e = scorePlacement(st, both, at(0, SIZE - 1), { n: 16 }).earned
 ok(e.total === 0, 'a line already scored never scores again')
 // tie-breaks
 const T = rank([
@@ -242,6 +242,7 @@ const skipTo = async (code, key, n) => { while ((await pub(code)).current.n < n)
   let p = await pub(code)
   ok(/Asha/.test(p.feat?.text || ''), `first pop-up: “${p.feat?.text}”`)
   await post({ action: 'skip', code, key })
+  await new Promise((r) => setTimeout(r, 5)) // the in-memory test store is fast enough to land both moves in the same millisecond
   await put(code, b, 2, at(5, SIZE - 1)) // bottom row with 70
   p = await pub(code)
   ok(/Asha/.test(p.feat.text), 'Ravi’s score waits: no second pop-up within 17 s')
@@ -250,7 +251,7 @@ const skipTo = async (code, key, n) => { while ((await pub(code)).current.n < n)
   p = await pub(code)
   ok(/Ravi/.test(p.feat?.text || ''), `17 s later, the next one: “${p.feat?.text}”`)
   const t = p.table
-  if (!(t[0].name === 'Asha' && t[0].points === t[1].points && !/took the lead/.test(p.feat.text))) console.log('DEBUG', JSON.stringify(t.map((x) => [x.name, x.points, x.place])), p.feat)
+  if (!(t[0].name === 'Asha' && t[0].points === t[1].points && !/took the lead/.test(p.feat.text))) console.log('DEBUG', JSON.stringify((await get({ code, key })).body.table), JSON.stringify(await s.hgetall(`w2:${code}:scores:1`)))
   ok(t[0].name === 'Asha' && t[0].points === t[1].points && !/took the lead/.test(p.feat.text), 'Ravi ties Asha on 70, but Asha got there first, so she stays 1st and there’s no lead pop-up')
 }
 console.log(`All ${count} server tests passed`)

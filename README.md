@@ -10,7 +10,7 @@ A stand-alone number-placing game for office events. No sign-up: players type th
 - **Each row must go up from left to right, and each column from top to bottom.** Diagonals don't count. There are **no hints**: empty boxes all look the same, a wrong box just shakes, and nobody is told when a number fits nowhere.
 - **Points:** a full row or column is **50**; a row and a column with one number is **50 + 50 + 30 = 130**. Each line scores once. Nothing for placing, skipping or wrong taps; no negative points.
 - **Power-ups:** ⚡ **Double Trouble** (once a game) doubles the line points of the next placement (100 or 260). It's used up by a successful placement even if it scores 0; a refused tap or a number that times out keeps it. 🧽 **Empty Cell** (twice a game) clears one of your own numbers, not a fixed one and not one in a scored line. The cleared number is gone for good, and the number being dealt can still be placed.
-- **Bonuses** (once each, never doubled): 🐦 Early Bird +20 (a line within the first 5 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines at the end without using Empty Cell).
+- **Bonuses** (once each, never doubled): 🐦 Early Bird +20 (a line within the first 10 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines at the end without using Empty Cell).
 - **Live pop-ups:** the server picks at most one real event every ~17 s (Double Trouble scores, two-line moves, bonuses, a new leader, big climbs), shows it ~3.5 s on every phone and the big screen, and never features the same player twice in a row. Players see their own "+50 ROW COMPLETE" etc. as it happens.
 - **Leaderboard** live on every phone and the big screen, **hidden for the final 5 numbers** (the host still sees it). At the end the podium is revealed **3rd → 2nd → 1st**.
 - **Ties:** points, then lines, then two-line moves, then fewer power-ups used, then who reached their score first (server time), then a fixed random draw. So there are always 3 different winners when 3 or more people played.
@@ -40,7 +40,7 @@ The game runs on the server's clock, so it keeps going even if the admin tab is 
 
 ## How it plays (`node scripts/balance.mjs 80 300`)
 
-300 simulated games × 80 players, 40 numbers: a typical player finishes about 4 of 12 lines and scores about 280; the winner usually has about 590 (3rd place about 540); 8% of players score nothing. About 37% of numbers fit nowhere on a player's grid when dealt. Power-ups are worth about 40 points to a careful player. Early Bird is rare (about 0.3% of players), because a line needs 5 placements in a row of 6.
+300 simulated games × 80 players, 40 numbers: a typical player finishes about 4 of 12 lines and scores about 280; the winner usually has about 590 (3rd place about 540); 8% of players score nothing. About 37% of numbers fit nowhere on a player's grid when dealt. Power-ups are worth about 40 points to a careful player. Early Bird counts the first 10 numbers (about 11% of players get it); at 5 numbers only 0.3% did.
 
 ## Tests
 

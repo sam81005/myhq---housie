@@ -152,7 +152,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
               <div className="col grow small muted" style={{ gap: 6, minWidth: 220 }}>
                 <b style={{ color: 'var(--text)' }}>How it’s scored</b>
                 <span>Full row or column: 50. Both with one number: 130. ⚡ Double Trouble doubles one move (260).</span>
-                <span>Bonuses: 🐦 Early Bird +20 (a line in the first 5 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines, no Empty Cell).</span>
+                <span>Bonuses: 🐦 Early Bird +20 (a line in the first 10 numbers), 🎩 Hat-trick +30 (3 lines), 🧠 Mastermind +50 (5 lines), 🛡️ Untouched +30 (3+ lines, no Empty Cell).</span>
                 <span>Players don’t see the leaderboard for the last {HIDE_LAST} numbers. You always do.</span>
                 <span>Ties: more lines, then more double-line moves, then fewer power-ups, then who got there first.</span>
               </div>

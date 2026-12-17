@@ -28,11 +28,11 @@ const SCENES = [
   { ms: 2000, title: 'Keep going…', say: '2 goes top-left.', put: [0, 2], finger: 0 },
   { ms: 2000, title: 'Keep going…', say: '14 fits after 9.', put: [3, 14], finger: 3 },
   { ms: 2000, title: 'Keep going…', say: '18 next.', put: [4, 18], finger: 4 },
-  { ms: 4600, title: 'A full row: +50', say: '23 finishes the top row: 2, 6, 9, 14, 18, 23. A full row is 50 points.', put: [5, 23], finger: 5, cheer: true, pts: 50 },
+  { ms: 5200, title: 'A full row: +50, and Early Bird +20', say: '23 finishes the top row: 2, 6, 9, 14, 18, 23. A full row is 50 points, and it came within the first 10 numbers, so that’s 20 more.', put: [5, 23], finger: 5, cheer: true, pts: 70 },
   { ms: 2000, title: 'Keep going…', say: '12 goes under 7.', put: [12, 12], finger: 12 },
   { ms: 2000, title: 'Keep going…', say: '17 next.', put: [18, 17], finger: 18 },
   { ms: 2000, title: 'Keep going…', say: '24 next.', put: [24, 24], finger: 24 },
-  { ms: 4600, title: 'A full column: +50', say: '31 finishes the first column. Columns count the same: that’s 100 points.', put: [30, 31], finger: 30, cheer: true, pts: 50 },
+  { ms: 4600, title: 'A full column: +50', say: '31 finishes the first column. Columns count the same: that’s 120 points now.', put: [30, 31], finger: 30, cheer: true, pts: 50 },
   { ms: 6000, title: 'Nothing fits?', say: '4 is too small for every empty box, because the top row and first column are full. Nobody tells you: spot it, and skip it.', hand: 4, noFit: true },
   { ms: 7500, title: 'Scoring', say: 'score', show: 'score' },
   { ms: 8500, title: 'Two power-ups', say: 'powers', show: 'powers' },
@@ -63,7 +63,7 @@ const POINTS = []
 const SPOKEN = {
   score: 'A full row or column is 50 points. Finish a row and a column with the same number, and it’s 130. Each line counts once.',
   powers: 'You get two power-ups. Double Trouble, once a game: switch it on before you place a number, and that move scores double. Empty Cell, twice a game: clear one of your own numbers to make room.',
-  bonus: 'Bonuses: Early Bird, 20 points for a line in the first 5 numbers. Hat-trick, 30 for three lines. Mastermind, 50 for five lines. Untouched, 30 for three lines or more without using Empty Cell.',
+  bonus: 'Bonuses: Early Bird, 20 points for a line in the first 10 numbers. Hat-trick, 30 for three lines. Mastermind, 50 for five lines. Untouched, 30 for three lines or more without using Empty Cell.',
   podium: 'When the timer runs out, the winners are revealed: third, then second, then first. Most points wins. Tied? More lines wins, then whoever got there first.',
 }
 
@@ -179,7 +179,7 @@ export default function Tutorial({ onClose, big }) {
 
           {scene.show === 'bonus' && (
             <ul className="tut-rules">
-              <li>🐦 <b>Early Bird +20:</b> a line in the first 5 numbers</li>
+              <li>🐦 <b>Early Bird +20:</b> a line in the first 10 numbers</li>
               <li>🎩 <b>Hat-trick +30:</b> 3 lines</li>
               <li>🧠 <b>Mastermind +50:</b> 5 lines</li>
               <li>🛡️ <b>Untouched +30:</b> 3 lines or more without using Empty Cell</li>

@@ -1,0 +1,10 @@
+globalThis.fetch = async (u, o) => new Response(JSON.stringify({ result: ['p1', '{"points":50,"played":true}', 'p2', '{"points":0}'] }), { headers: { 'content-type': 'application/json' } })
+const { Redis } = await import('@upstash/redis')
+const c = new Redis({ url: 'https://x.upstash.io', token: 't', automaticDeserialization: false })
+const raw = await c.hgetall('k')
+console.log('raw from SDK:', JSON.stringify(raw))
+const { toObject } = await import('../lib/store.js')
+console.log('after fix:', JSON.stringify(toObject(raw)))
+const o = toObject(raw)
+if (JSON.parse(o.p1).points !== 50 || Object.keys(o).join() !== 'p1,p2') { console.error('✗ Upstash HGETALL shape not handled'); process.exit(1) }
+console.log('✓ Upstash HGETALL list read as player → score (the live leaderboard bug)')

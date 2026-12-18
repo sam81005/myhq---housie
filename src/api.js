@@ -45,7 +45,7 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
       try {
         const q = new URLSearchParams({ code })
         if (key) q.set('key', key)
-        const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, 5000)
+        const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, key ? 9000 : 5000)
         const data = await res.json().catch(() => ({}))
         if (stop || my !== tick.current) return
         if (res.status === 404 || res.status === 403) { setError(data.error || 'Room not found'); setRoom(null) }
@@ -60,7 +60,7 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
       } catch (e) {
         if (stop || my !== tick.current) return
         fails.current += 1
-        if (fails.current >= 3) { setOffline(true); if (e?.message && !/abort/i.test(e.message)) setError(e.message) }
+        if (fails.current >= 3) { setOffline(true); setError(/abort/i.test(e?.message || '') ? 'The server took too long to answer.' : e?.message || 'No connection.') }
       }
       lastDone = Date.now()
       if (!stop && my === tick.current) timer = setTimeout(load, document.hidden ? every * 3 : fails.current >= 3 ? Math.min(5000, every * 2) : every)

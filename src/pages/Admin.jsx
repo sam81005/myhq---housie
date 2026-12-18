@@ -84,7 +84,7 @@ function AdminRoom({ code, adminKey, onBadKey }) {
   return (
     <div className="admin-fit">
       {toasts}
-      {offline && <div className="banner">Connection lost. Retrying…</div>}
+      {offline && <div className="banner" data-testid="admin-offline">Connection lost. Retrying… <span className="small" style={{ fontWeight: 600 }}>({error || "no answer"})</span></div>}
       <div className="admin-top">
         <Logo />
         <span className="pill">{room.title}</span>

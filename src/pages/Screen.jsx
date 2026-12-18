@@ -111,11 +111,11 @@ export default function Screen({ code }) {
         </div>
         <div className="col" style={{ gap: '1.5vh' }}>
           <div className="card fillcard" style={{ padding: '1.5vh 1.2vw' }}>
-            <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>Leaderboard{leader ? <span className="muted" style={{ fontSize: '0.6em', marginLeft: 10 }}>👑 {leader.name} leads</span> : null}</h2>
+            <h2 style={{ fontSize: 'clamp(1.1rem, 1.8vw, 2.2rem)', marginBottom: '1vh' }}>{room.demo ? '🧪 Practice · ' : ''}Leaderboard{leader ? <span className="muted" style={{ fontSize: '0.6em', marginLeft: 10 }}>👑 {leader.name} leads</span> : null}</h2>
             {room.hidden ? (
               <div className="col center" style={{ gap: '1vh', padding: '4vh 1vw' }} data-testid="screen-hidden">
                 <div style={{ fontSize: 'clamp(2.5rem, 5vw, 6rem)' }}>🙈</div>
-                <div style={big}>Leaderboard hidden for the final {HIDE_LAST} numbers.</div>
+                <div style={big}>{room.hiddenBy === 'host' ? 'The host has hidden the leaderboard for now.' : `Leaderboard hidden for the final ${HIDE_LAST} numbers.`}</div>
                 <div className="muted" style={big}>Winners revealed at the end!</div>
               </div>
             ) : (

@@ -66,6 +66,11 @@ export default function Player({ code }) {
   const powers = grid?.powers || { double: POWER.double, empty: POWER.empty }
   const removable = useMemo(() => (erasing && grid && room ? grid.cells.map((v, i) => (v && !room.start[i] && !inScoredLine(grid.scored, i) ? i : -1)).filter((i) => i >= 0) : null), [erasing, grid, room])
   const feat = useFeatured(room)
+  // The results pop-up keeps the final scores of the game that ended, even after the host sets up the next one.
+  const [final, setFinal] = useState(null)
+  useEffect(() => {
+    if (status === 'ended' && room?.table) setFinal({ round: room.round, table: room.table, count: room.count, me: room.table.find((r) => r.id === seat?.pid), points })
+  }, [status, room?.table, points]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new number: ding and buzz. Double Trouble switches itself off if the last number ran out (it's kept for later).
   useChange(cur?.n, (n) => {
@@ -74,7 +79,7 @@ export default function Player({ code }) {
   })
   useLightningSounds(ck, status === 'playing')
   useChange(ck.lightning, (z) => { if (z && !ck.over && status === 'playing') { toast(`Lightning round! The last ${LIGHTNING} numbers come every ${room.fast / 1000} seconds.`, 'warn', '⚡', 4000); buzz([80, 60, 80]) } })
-  useChange(hidden, (h) => { if (h && status === 'playing') toast(`Leaderboard hidden for the last ${HIDE_LAST} numbers. Keep going!`, '', '🙈', 3500) })
+  useChange(hidden, (h) => { if (h && status === 'playing') toast(room?.hiddenBy === 'host' ? 'The host has hidden the leaderboard for now. Keep going!' : `Leaderboard hidden for the last ${HIDE_LAST} numbers. Keep going!`, '', '🙈', 3500) })
   // My rank moved: a small ▲/▼ next to it.
   useChange(me?.place, (p, old) => {
     if (!p || !old || p === old || status !== 'playing') return
@@ -174,6 +179,7 @@ export default function Player({ code }) {
       <div className="row between">
         <Logo />
         <div className="row" style={{ gap: 6, position: 'relative' }}>
+          {room.demo && <span className="pill warn" data-testid="demo-pill" title="Practice round: it doesn't count">🧪 Practice</span>}
           <span className="pill" data-testid="me-name">{seat.name}</span>
           <span className="pill score" data-testid="points">⭐ <strong className="mono">{shownPoints}</strong></span>
           <div className="gains" aria-live="polite">
@@ -185,7 +191,7 @@ export default function Player({ code }) {
       <div className={`card deal ${live && ck.lightning ? 'zap' : ''}`}>
         {status === 'lobby' && (
           <div className="col center" style={{ gap: 4, width: '100%' }}>
-            <strong style={{ fontSize: '1.1rem' }}>Waiting for the host to start…</strong>
+            <strong style={{ fontSize: '1.1rem' }}>{room.demo ? '🧪 Practice round next. It doesn’t count!' : 'Waiting for the host to start…'}</strong>
             <span className="small muted">👥 {room.count} in · {room.total} numbers · {room.per / 1000} s each{room.lightning ? ` · ⚡ last ${LIGHTNING} faster` : ''}</span>
           </div>
         )}
@@ -258,7 +264,7 @@ export default function Player({ code }) {
 
       <div className="rankstrip small" data-testid="rank">
         {hidden ? (
-          <span className="grow muted">🙈 Leaderboard hidden for the final {HIDE_LAST} numbers</span>
+          <span className="grow muted">🙈 {room.hiddenBy === 'host' ? 'Leaderboard hidden by the host' : `Leaderboard hidden for the final ${HIDE_LAST} numbers`}</span>
         ) : (
           <>
             <span className="myrank">
@@ -276,7 +282,7 @@ export default function Player({ code }) {
       <div className="sideboard card" data-testid="sideboard">
         <div className="tiny muted" style={{ fontWeight: 800, letterSpacing: '0.06em' }}>LEADERBOARD</div>
         {hidden ? (
-          <span className="small muted">🙈 Hidden for the final {HIDE_LAST} numbers. Keep going!</span>
+          <span className="small muted">🙈 {room.hiddenBy === 'host' ? 'The host has hidden the leaderboard for now.' : `Hidden for the final ${HIDE_LAST} numbers.`} Keep going!</span>
         ) : (room.table || []).length === 0 ? (
           <span className="small muted">Scores show up here once the game starts.</span>
         ) : (
@@ -311,7 +317,7 @@ export default function Player({ code }) {
         </Modal>
       )}
 
-      {pop === 'results' && <Results room={room} me={me} points={points} onClose={() => setPop(null)} />}
+      {pop === 'results' && final && <Results room={{ ...room, table: final.table, count: final.count }} me={final.me} points={final.points} onClose={() => setPop(null)} />}
       {tut && <Tutorial onClose={() => setTut(false)} />}
     </div>
   )

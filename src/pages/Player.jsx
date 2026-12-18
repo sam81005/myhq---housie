@@ -272,6 +272,26 @@ export default function Player({ code }) {
         )}
         <button className="btn sm howto-btn" onClick={() => setTut(true)} data-testid="howto">▶ How</button>
       </div>
+      {/* On a computer screen there is room beside the grid for the full top 10. */}
+      <div className="sideboard card" data-testid="sideboard">
+        <div className="tiny muted" style={{ fontWeight: 800, letterSpacing: '0.06em' }}>LEADERBOARD</div>
+        {hidden ? (
+          <span className="small muted">🙈 Hidden for the final {HIDE_LAST} numbers. Keep going!</span>
+        ) : (room.table || []).length === 0 ? (
+          <span className="small muted">Scores show up here once the game starts.</span>
+        ) : (
+          (room.table || []).slice(0, 10).map((r) => (
+            <div key={r.id} className={`sb-row ${r.id === seat.pid ? 'me' : ''}`}>
+              <span className="sb-place">{r.place}</span>
+              <span className="sb-name">{r.name}</span>
+              <span className="sb-pts mono">{r.points}</span>
+            </div>
+          ))
+        )}
+        {!hidden && myPlace > 10 && (
+          <div className="sb-row me"><span className="sb-place">{myPlace}</span><span className="sb-name">{seat.name}</span><span className="sb-pts mono">{points}</span></div>
+        )}
+      </div>
       {badges.length > 0 && <div className="badges tiny">{badges.map((k) => <span key={k} className="badge" title={ACHIEVEMENTS[k].rule}>{ACHIEVEMENTS[k].emoji} {ACHIEVEMENTS[k].name}</span>)}</div>}
 
       {pop === 'welcome' && (

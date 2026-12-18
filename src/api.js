@@ -45,7 +45,7 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
       try {
         const q = new URLSearchParams({ code })
         if (key) q.set('key', key)
-        const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, key ? 9000 : 5000)
+        const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, 5000)
         const data = await res.json().catch(() => ({}))
         if (stop || my !== tick.current) return
         if (res.status === 404 || res.status === 403) { setError(data.error || 'Room not found'); setRoom(null) }

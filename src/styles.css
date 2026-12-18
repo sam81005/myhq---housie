@@ -378,3 +378,22 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
 .screen .podium .block { font-size: 4vh; }
 .screen .podium .p1 .block { height: 22vh; } .screen .podium .p2 .block { height: 16vh; } .screen .podium .p3 .block { height: 12vh; }
 .screen .featbig { position: absolute; bottom: 1.5vh; left: 1.5vh; right: 1.5vh; text-align: center; font-weight: 800; font-size: clamp(1rem, 2vw, 2.4rem); background: rgb(255 255 255 / 0.08); border: 1px solid var(--border); border-radius: 16px; padding: 1vh 1vw; animation: feat-in 3.6s ease both; }
+
+/* Computer screens: the grid fills the left side, the number, power-ups and leaderboard sit on the right. */
+.sideboard { display: none; }
+.sb-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; padding: 4px 10px; border-radius: 10px; font-weight: 700; font-size: 0.9rem; }
+.sb-row:nth-child(odd) { background: rgb(255 255 255 / 0.04); }
+.sb-row.me { background: rgb(141 125 255 / 0.25); outline: 1px solid #8d7dff; }
+.sb-place { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .page.fit.wingo-player { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto repeat(8, auto) 1fr; column-gap: 28px; row-gap: 0; padding: 14px 24px 16px; }
+  .wingo-player > * { grid-column: 2; margin-bottom: 10px; min-width: 0; }
+  .wingo-player > .row.between { grid-column: 1 / -1; grid-row: 1; }
+  .wingo-player > .gridwrap { grid-column: 1; grid-row: 2 / -1; margin: 0; }
+  .wingo-player > .sideboard { display: flex; flex-direction: column; gap: 2px; grid-row: -2 / -1; min-height: 0; overflow: auto; margin: 0; padding: 12px; }
+  .wingo-player .wgrid .cell { font-size: clamp(1.3rem, 5vh, 3rem); }
+  .wingo-player .powers { flex-wrap: wrap; }
+  .wingo-player .powers .power { flex: 1 1 30%; }
+  .wingo-player .rankstrip .tops { display: none; }
+}

@@ -8,7 +8,8 @@ const PING_MS = 20000
 
 export default function Player({ code }) {
   const seat = useMemo(() => load(playerKey(code)), [code])
-  const { room, error, offline, refresh } = useRoom(code, { enabled: !!seat })
+  const hint = useRef(null)
+  const { room, error, offline, refresh } = useRoom(code, { enabled: !!seat, hint })
   const [grid, setGrid] = useState(null)
   const [removed, setRemoved] = useState(false)
   const [pop, setPop] = useState(seat?.fresh ? 'welcome' : null)
@@ -22,6 +23,7 @@ export default function Player({ code }) {
   const [toast, toasts] = useToasts()
   const busy = useRef(false)
   const ck = useClock(room)
+  hint.current = () => (room?.status === 'playing' ? ck.n : 0)
 
   useEffect(() => { if (!seat) navigate(`/join/${code}`) }, [seat, code])
   useEffect(() => { if (seat?.fresh) save(playerKey(code), { ...seat, fresh: false }) }, [seat, code])
@@ -69,12 +71,12 @@ export default function Player({ code }) {
   // The results pop-up keeps the final scores of the game that ended, even after the host sets up the next one.
   const [final, setFinal] = useState(null)
   useEffect(() => {
-    if (status === 'ended' && room?.table) setFinal({ round: room.round, table: room.table, count: room.count, me: room.table.find((r) => r.id === seat?.pid), points })
+    if (status === 'ended' && room?.table) setFinal({ round: room.round, demo: !!room.demo, table: room.table, count: room.count, me: room.table.find((r) => r.id === seat?.pid), points })
   }, [status, room?.table, points]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A new number: ding and buzz. Double Trouble switches itself off if the last number ran out (it's kept for later).
   useChange(cur?.n, (n) => {
-    setArmed(false); setLast(-1)
+    setArmed(false); setLast(-1); setErasing(false)
     if (n) { ding('call'); buzz(40) }
   })
   useLightningSounds(ck, status === 'playing')
@@ -99,8 +101,10 @@ export default function Player({ code }) {
     setTimeout(() => setGains((a) => a.filter((g) => !g.key.startsWith(`${key}-`))), 2600 + labels.length * 450)
   }
 
+  const tips = useRef(0)
   function nope(cell) {
     setBad(cell); buzz(90); setTimeout(() => setBad(-1), 500)
+    if (tips.current < 3) { tips.current += 1; toast('Doesn’t fit there. Rows go up →, columns go down ↓. Fits nowhere? Tap Skip.', '', '🧩', 3200) }
   }
 
   async function tapCell(cell) {
@@ -123,11 +127,11 @@ export default function Player({ code }) {
       if (r.earned?.total) {
         showGain(r.labels)
         ding('win'); buzz([60, 40, 60])
-      }
+      } else if (armed) toast('No line this time, so Double Trouble is kept for later.', '', '⚡', 2800)
     } catch (e) {
       setGrid(before); setLast(-1)
       if (/fit/.test(e.message)) nope(cell)
-      else toast(e.message, 'bad', '⚠️', 2600)
+      else { toast(e.message, 'bad', '⚠️', 2600); fetchMe() }
     } finally { busy.current = false }
   }
 
@@ -139,7 +143,7 @@ export default function Player({ code }) {
       noteServerTime(r.now)
       setGrid({ ...r.grid, round: grid.round })
       setArmed(false)
-    } catch (e) { toast(e.message, 'bad', '⚠️', 2600) } finally { busy.current = false }
+    } catch (e) { toast(e.message, 'bad', '⚠️', 2600); fetchMe() } finally { busy.current = false }
   }
 
   async function erase(cell) {
@@ -151,7 +155,7 @@ export default function Player({ code }) {
       setGrid({ ...r.grid, round: grid.round })
       setErasing(false)
       buzz(50)
-    } catch (e) { toast(e.message, 'bad', '⚠️', 2600) } finally { busy.current = false }
+    } catch (e) { toast(e.message, 'bad', '⚠️', 2600); fetchMe() } finally { busy.current = false }
   }
 
   if (!seat) return null
@@ -169,13 +173,13 @@ export default function Player({ code }) {
 
   const ended = status === 'ended' || (status === 'playing' && ck.over)
   const myPlace = me?.place
-  const top = (room.table || []).filter((r) => r.place).slice(0, 3)
+  const top = (room.table || []).filter((r) => r.place && r.points > 0).slice(0, 3)
   const badges = Object.keys(grid.ach || {}).filter((k) => ACHIEVEMENTS[k])
 
   return (
     <div className="page fit wingo-player">
       {toasts}
-      {offline && <div className="banner">Reconnecting… your moves are saved.</div>}
+      {offline && <div className="banner">Reconnecting… if a tap didn’t stick, tap again once this goes away.</div>}
       <div className="row between">
         <Logo />
         <div className="row" style={{ gap: 6, position: 'relative' }}>
@@ -268,11 +272,11 @@ export default function Player({ code }) {
         ) : (
           <>
             <span className="myrank">
-              {myPlace ? <>#{myPlace}<span className="muted"> of {room.count}</span></> : <span className="muted">Not ranked yet</span>}
+              {myPlace && (points > 0 || ended) ? <>#{myPlace}<span className="muted"> of {room.count}</span></> : <span className="muted">{grid?.moves || myPlace ? 'No lines yet' : 'Not ranked yet'}</span>}
               {rankFx && <i key={rankFx.key} className={`rankfx ${rankFx.up ? 'up' : 'down'}`}>{rankFx.up ? '▲' : '▼'}{rankFx.by}</i>}
             </span>
             <span className="tops grow">
-              {top.map((r) => <span key={r.id} className={`top ${r.id === seat.pid ? 'me' : ''}`}>{r.place}. {r.name.split(' ')[0]} {r.points}</span>)}
+              {top.map((r) => <span key={r.id} className={`top ${r.id === seat.pid ? 'me' : ''}`}>{r.place}. {r.name.startsWith('🤖') ? r.name : r.name.split(' ')[0]} {r.points}</span>)}
             </span>
           </>
         )}
@@ -288,7 +292,7 @@ export default function Player({ code }) {
         ) : (
           (room.table || []).slice(0, 10).map((r) => (
             <div key={r.id} className={`sb-row ${r.id === seat.pid ? 'me' : ''}`}>
-              <span className="sb-place">{r.place}</span>
+              <span className="sb-place">{r.points > 0 || ended ? r.place : '–'}</span>
               <span className="sb-name">{r.name}</span>
               <span className="sb-pts mono">{r.points}</span>
             </div>
@@ -317,7 +321,7 @@ export default function Player({ code }) {
         </Modal>
       )}
 
-      {pop === 'results' && final && <Results room={{ ...room, table: final.table, count: final.count }} me={final.me} points={final.points} onClose={() => setPop(null)} />}
+      {pop === 'results' && final && !(final.demo && room.round !== final.round) && <Results room={{ ...room, demo: final.demo, table: final.table, count: final.count }} me={final.me} points={final.points} onClose={() => setPop(null)} />}
       {tut && <Tutorial onClose={() => setTut(false)} />}
     </div>
   )
@@ -326,11 +330,12 @@ export default function Player({ code }) {
 function Results({ room, me, points, onClose }) {
   const shown = useReveal(true)
   const myPlace = me?.place
-  const mine = shown >= 3 && myPlace && myPlace <= 3
+  const mine = shown >= 3 && myPlace && myPlace <= 3 && points > 0
   return (
     <Modal onClose={onClose} testid="results">
       {mine && <Confetti count={90} />}
-      <h2>{shown < 3 ? 'And the winners are…' : myPlace === 1 ? 'You won! 🏆' : myPlace === 2 ? 'Second place!' : myPlace === 3 ? 'Third place!' : 'Time’s up!'}</h2>
+      {room.demo && <p className="center small" style={{ margin: 0, fontWeight: 800 }}>🧪 Practice round: this one doesn’t count</p>}
+      <h2>{!(room.table || []).some((r) => r.points > 0) ? 'Nobody scored this time' : shown < 3 ? 'And the winners are…' : myPlace === 1 ? 'You won! 🏆' : myPlace === 2 ? 'Second place!' : myPlace === 3 ? 'Third place!' : 'Time’s up!'}</h2>
       <Podium rows={room.table} shown={shown} />
       <p className="center muted small">You got {points} points{myPlace ? ` and came #${myPlace} of ${room.count}` : ''}.</p>
       <button className="btn primary block" onClick={onClose}>Close</button>

@@ -386,7 +386,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
 .sb-row.me { background: rgb(141 125 255 / 0.25); outline: 1px solid #8d7dff; }
 .sb-place { color: var(--muted); font-variant-numeric: tabular-nums; }
 .sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+@media (min-width: 900px) and (min-aspect-ratio: 5/4), (orientation: landscape) and (max-height: 560px) and (min-width: 520px) {
   .page.fit.wingo-player { max-width: 1180px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto repeat(8, auto) 1fr; column-gap: 28px; row-gap: 0; padding: 14px 24px 16px; }
   .wingo-player > * { grid-column: 2; margin-bottom: 10px; min-width: 0; }
   .wingo-player > .row.between { grid-column: 1 / -1; grid-row: 1; }
@@ -396,4 +396,24 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700;
   .wingo-player .powers { flex-wrap: wrap; }
   .wingo-player .powers .power { flex: 1 1 30%; }
   .wingo-player .rankstrip .tops { display: none; }
+}
+
+/* Phones held sideways: the same two columns, narrower, without the leaderboard panel. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 520px) {
+  .page.fit.wingo-player { grid-template-columns: minmax(0, 1fr) minmax(220px, 44%); column-gap: 12px; padding: 6px 10px; }
+  .wingo-player > * { margin-bottom: 6px; }
+  .wingo-player > .sideboard { display: none; }
+  .wingo-player .deal { min-height: 64px; padding: 6px 10px; }
+  .wingo-player .featslot { height: 22px; }
+  .wingo-player .powers { min-height: 40px; }
+  .wingo-player .power .lbl { font-size: 0.75rem; }
+  .wingo-player .wgrid .cell { font-size: clamp(0.9rem, 6vh, 1.6rem); }
+}
+/* Short phones held upright (iPhone SE and similar): give the grid more room. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .page.fit.wingo-player { gap: 6px; }
+  .wingo-player .deal { min-height: 70px; padding: 6px 10px; }
+  .wingo-player .featslot { height: 22px; }
+  .wingo-player .powers { min-height: 44px; }
+  .wingo-player .badges { display: none; }
 }

@@ -63,4 +63,30 @@ ok((await get({ code, key })).board === 'auto', 'an unknown choice falls back to
 let refused = false
 try { await post({ action: 'board', code, key: 'wrong', board: 'shown' }) } catch { refused = true }
 ok(refused, 'only the host can change it')
+
+// Fixes from the test team
+{
+  const { code: c2, adminKey: k2 } = await post({ action: 'create', pin: process.env.HOST_PIN || 'myhq2026' })
+  const priya = await post({ action: 'join', code: c2, name: 'Priya S', ms: 5000 })
+  await post({ action: 'lock', code: c2, key: k2, locked: true })
+  const { moveCode } = await post({ action: 'newPhone', code: c2, key: k2, pid: priya.pid })
+  const back = await post({ action: 'join', code: c2, name: 'priya s', moveCode, ms: 5000 })
+  ok(back.pid === priya.pid && back.rejoined, 'a rejoin code works even in a locked room')
+  let locked = false
+  try { await post({ action: 'join', code: c2, name: 'New Person', ms: 5000 }) } catch (e) { locked = /locked/.test(e.message) }
+  ok(locked, 'a new player is still kept out of a locked room')
+  await post({ action: 'lock', code: c2, key: k2, locked: false })
+  await post({ action: 'demo', code: c2, key: k2 })
+  await post({ action: 'start', code: c2, key: k2 })
+  await post({ action: 'end', code: c2, key: k2 })
+  const late = await post({ action: 'join', code: c2, name: 'Late Larry', ms: 5000 })
+  ok(!!late.pid, 'after the practice round ends, late joiners can still get in for the real game')
+  await post({ action: 'newRound', code: c2, key: k2 })
+  await post({ action: 'start', code: c2, key: k2 })
+  const p = await get({ code: c2 })
+  const { canPlace } = await import('../lib/wingo.js')
+  const spot = p.start.map((_, i) => i).find((i) => canPlace(p.start, i, p.current.num))
+  const r = await post({ action: 'place', code: c2, pid: late.pid, token: late.token, n: p.current.n, cell: spot, double: true })
+  ok(r.earned.total === 0 && r.grid.powers.double === 1, 'Double Trouble on a move that scores nothing is kept for later')
+}
 console.log(`All ${count} practice and leaderboard checks passed`)

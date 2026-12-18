@@ -26,7 +26,7 @@ export async function post(body) {
  * and coming back to the tab, refocusing the window or getting the internet back fetches at once.
  * Returns { room, error, offline, refresh }.
  */
-export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
+export function useRoom(code, { key, every = 1000, enabled = true, hint } = {}) {
   const [room, setRoom] = useState(undefined)
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
@@ -45,6 +45,9 @@ export function useRoom(code, { key, every = 1000, enabled = true } = {}) {
       try {
         const q = new URLSearchParams({ code })
         if (key) q.set('key', key)
+        // The number this phone expects now: a new number gets a fresh copy from the server, not the CDN's one-second-old one.
+        const n = hint?.current?.()
+        if (!key && n) q.set('n', String(n))
         const res = await fetchWithTimeout(`/api/room?${q}`, { cache: key ? 'no-store' : 'default' }, 5000)
         const data = await res.json().catch(() => ({}))
         if (stop || my !== tick.current) return

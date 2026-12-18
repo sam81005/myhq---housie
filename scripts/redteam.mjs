@@ -88,19 +88,20 @@ r = await get({ code, key: 'wrong' })
 check(r.status === 403, 'admin view needs the admin key')
 
 // --- PIN guessing ---
-for (let i = 0; i < 10; i++) await post({ action: 'adminLogin', code, pin: `guess${i}` }, { ip: '6.6.6.6' })
+for (let i = 0; i < 30; i++) await post({ action: 'adminLogin', code, pin: `guess${i}` }, { ip: '6.6.6.6' })
 r = await post({ action: 'adminLogin', code, pin: 'myhq2026' }, { ip: '6.6.6.6' })
-check(r.status === 429, '10 wrong PINs lock that network out for 15 minutes, even with the right PIN')
+check(r.status === 429, '30 wrong PINs lock that network out for 15 minutes, even with the right PIN')
 r = await post({ action: 'create', pin: 'myhq2026' }, { ip: '7.7.7.7' })
 check(r.status === 200, 'other networks are not affected')
 
 // --- flooding ---
 let blocked = 0
-for (let i = 0; i < 170; i++) {
-  const x = await post({ action: 'join', code, name: `Flood ${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + Math.floor(i / 26))}`, ...human }, { ip: '9.9.9.9' })
+for (let i = 0; i < 640; i++) {
+  // A script hammering join (filling the hidden bot-trap field, so nobody is actually added). A whole office gets 600 tries per 10 minutes.
+  const x = await post({ action: 'join', code, name: `Flood ${i}`, hp: 'x', ...human }, { ip: '9.9.9.9' })
   if (x.status === 429) blocked++
 }
-check(blocked > 0, `join flood from one network slowed down (${blocked} of 170 refused)`)
+check(blocked > 0, `join flood from one network slowed down (${blocked} of 640 refused)`)
 r = await get({ selftest: 1, pin: 'wrong' }, { ip: '8.8.8.8' })
 check(r.status === 403, 'self-test needs the host PIN')
 console.log(`All ${n} red-team checks passed`)

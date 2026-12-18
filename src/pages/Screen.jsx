@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { HIDE_LAST, LIGHTNING, PLACES, gameLength, mmss } from '../../lib/wingo.js'
 import { playerLink, useRoom } from '../api.js'
@@ -7,10 +7,12 @@ import Tutorial from '../Tutorial.jsx'
 
 /** The big screen to share on Zoom or a projector. Read-only: anyone with the link sees the same. */
 export default function Screen({ code }) {
-  const { room, error, offline, refresh } = useRoom(code, { every: 1000 })
+  const hint = useRef(null)
+  const { room, error, offline, refresh } = useRoom(code, { every: 1000, hint })
   const [voice, setVoice] = useState(false)
   const [tut, setTut] = useState(false)
   const ck = useClock(room)
+  hint.current = () => (room?.status === 'playing' ? ck.n : 0)
   const feat = useFeatured(room)
   const leader = leaderOf(room)
   const shown = useReveal(room?.status === 'ended', 2200)
@@ -122,7 +124,7 @@ export default function Screen({ code }) {
               <ol className="list board-list inner-scroll" data-testid="screen-board">
                 {table.slice(0, 10).map((r) => (
                   <li key={r.id}>
-                    <span className="mono" style={{ width: '3.2vw', fontWeight: 900 }}>{r.place && r.place <= 3 ? PLACES[r.place].medal : r.place ? `#${r.place}` : '–'}</span>
+                    <span className="mono" style={{ width: '3.2vw', fontWeight: 900 }}>{!r.points ? '–' : r.place && r.place <= 3 ? PLACES[r.place].medal : r.place ? `#${r.place}` : '–'}</span>
                     <strong className="grow">{r.name}</strong>
                     <span className="pill">{r.points}</span>
                   </li>

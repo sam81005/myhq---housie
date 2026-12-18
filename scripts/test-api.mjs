@@ -211,7 +211,7 @@ const skipTo = async (code, key, n) => { while ((await pub(code)).current.n < n)
   const spots = p.start.map((_, i) => i).filter((i) => canPlace(p.start, i, p.current.num))
   const rs = await Promise.all([put(code, a, 1, spots[0], true), put(code, a, 1, spots[1] ?? spots[0], true), put(code, a, 1, spots[0], true)])
   const g = (await get({ code, key })).body.grids[a.pid]
-  ok(rs.filter((r) => r.status === 200).length === 1 && g.cells.filter((x) => x === p.current.num).length === 1 && g.powers.double === 0, 'three rapid taps: one placement, Double Trouble spent once')
+  ok(rs.filter((r) => r.status === 200).length === 1 && g.cells.filter((x) => x === p.current.num).length === 1 && g.powers.double === 1, 'three rapid taps: one placement; Double Trouble kept because that move scored nothing')
 }
 
 // 6. Reconnect: everything comes back.
